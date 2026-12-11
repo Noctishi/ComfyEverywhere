@@ -1,0 +1,20 @@
+# Android / Gradle build outputs
+.gradle/
+build/
+app/build/
+captures/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Local machine & IDE configuration
+local.properties
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Private local server scripts & tunnel configs (never commit tokens/passwords)
+server-tools/
+release-v1.0.0/
