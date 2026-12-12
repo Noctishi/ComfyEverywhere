@@ -20,17 +20,22 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Lan
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -87,6 +92,16 @@ fun SettingsScreen(
     val colors = LocalComfyColors.current
     val scope = rememberCoroutineScope()
     var editingProfile by remember { mutableStateOf<ServerProfile?>(null) }
+    var showAdvancedSubmenu by remember { mutableStateOf(false) }
+
+    if (showAdvancedSubmenu) {
+        AdvancedSettingsSubmenu(
+            settings = settings,
+            onUpdateSettings = onUpdateSettings,
+            onBack = { showAdvancedSubmenu = false }
+        )
+        return
+    }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -340,19 +355,46 @@ fun SettingsScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("交互与外观", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                Text("主题与交互", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    val isDarkSelected = settings.themeMode != ThemeMode.LIGHT
                     listOf(
-                        ThemeMode.DARK to "深色暗夜",
-                        ThemeMode.LIGHT to "浅色明净",
-                        ThemeMode.SYSTEM to "跟随系统"
-                    ).forEach { (mode, label) ->
-                        FilterChip(
-                            selected = settings.themeMode == mode,
-                            onClick = { onUpdateSettings { it.copy(themeMode = mode) } },
-                            label = { Text(label) }
-                        )
+                        Triple(ThemeMode.DARK, "暗色模式", Icons.Rounded.DarkMode),
+                        Triple(ThemeMode.LIGHT, "亮色模式", Icons.Rounded.LightMode)
+                    ).forEach { (mode, label, icon) ->
+                        val selected = if (mode == ThemeMode.DARK) isDarkSelected else !isDarkSelected
+                        Surface(
+                            color = if (selected) colors.accentPrimary.copy(alpha = 0.16f) else colors.surfaceElevated,
+                            border = BorderStroke(
+                                width = if (selected) 1.5.dp else 1.dp,
+                                color = if (selected) colors.accentPrimary else colors.borderSubtle
+                            ),
+                            shape = RoundedCornerShape(13.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { onUpdateSettings { it.copy(themeMode = mode) } }
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp)
+                            ) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = label,
+                                    tint = if (selected) colors.accentPrimary else colors.textSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(7.dp))
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (selected) colors.accentPrimary else colors.textPrimary,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -386,21 +428,49 @@ fun SettingsScreen(
                     onCheckedChange = { checked -> onUpdateSettings { it.copy(enableNotifications = checked) } }
                 )
 
-                SettingToggleRow(
-                    title = "移动端工作台紧凑自适应缩放",
-                    subtitle = "解决 ComfyUI 桌面工具栏在手机屏幕溢出与错位问题（推荐开启）",
-                    checked = settings.workspaceCompactScale,
-                    onCheckedChange = { checked -> onUpdateSettings { it.copy(workspaceCompactScale = checked) } }
-                )
-
-                SettingToggleRow(
-                    title = "移动端滚动与触控微调",
-                    subtitle = "优化内置页面滚动条与防下拉回弹冲突",
-                    checked = settings.mobileUiPolish,
-                    onCheckedChange = { checked -> onUpdateSettings { it.copy(mobileUiPolish = checked) } }
-                )
-
                 HorizontalDivider(color = colors.borderSubtle)
+
+                // Advanced Options Secondary Menu Entry
+                Surface(
+                    color = colors.surfaceElevated,
+                    border = BorderStroke(1.dp, colors.borderSubtle),
+                    shape = RoundedCornerShape(13.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showAdvancedSubmenu = true }
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Tune,
+                            contentDescription = "高级选项",
+                            tint = colors.accentPrimary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "高级选项",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.textPrimary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "移动端工作台紧凑自适应缩放 · 滚动与触控微调",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textSecondary
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
 
                 OutlinedButton(
                     onClick = {
@@ -528,6 +598,82 @@ private fun SmallTag(text: String, color: Color) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
         )
+    }
+}
+
+@Composable
+private fun AdvancedSettingsSubmenu(
+    settings: AppSettings,
+    onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
+    onBack: () -> Unit
+) {
+    val colors = LocalComfyColors.current
+    Column(
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.bgDeep)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Surface(
+                color = colors.surfaceCard,
+                border = BorderStroke(1.dp, colors.borderSubtle),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.clickable(onClick = onBack)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "返回",
+                        tint = colors.textPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("返回", style = MaterialTheme.typography.labelMedium, color = colors.textPrimary)
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text("高级选项", style = MaterialTheme.typography.titleLarge, color = colors.textPrimary)
+                Text("移动端网页内核适配与触控微调", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+            }
+        }
+
+        Surface(
+            color = colors.surfaceCard,
+            border = BorderStroke(1.dp, colors.borderSubtle),
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.padding(16.dp)
+            ) {
+                SettingToggleRow(
+                    title = "移动端工作台紧凑自适应缩放",
+                    subtitle = "解决 ComfyUI 桌面工具栏在手机屏幕溢出与错位问题（推荐开启）",
+                    checked = settings.workspaceCompactScale,
+                    onCheckedChange = { checked -> onUpdateSettings { it.copy(workspaceCompactScale = checked) } }
+                )
+
+                HorizontalDivider(color = colors.borderSubtle)
+
+                SettingToggleRow(
+                    title = "移动端滚动与触控微调",
+                    subtitle = "优化内置页面滚动条与防下拉回弹冲突",
+                    checked = settings.mobileUiPolish,
+                    onCheckedChange = { checked -> onUpdateSettings { it.copy(mobileUiPolish = checked) } }
+                )
+            }
+        }
     }
 }
 

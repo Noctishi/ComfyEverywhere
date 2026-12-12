@@ -110,10 +110,15 @@ fun GalleryScreen(
     var selectedItem by remember { mutableStateOf<GalleryItem?>(null) }
     var showSourceConfigSheet by remember { mutableStateOf(false) }
 
-    val sourceBadgeLabel = when (galleryConfig.sourceType) {
+    val activeSource = galleryConfig.resolvedActiveSource()
+    val enabledSources = galleryConfig.enabledSources()
+
+    val sourceBadgeLabel = when (activeSource) {
+        null -> "未开启数据源"
         GallerySourceType.COMFY_HISTORY -> "ComfyUI 历史"
         GallerySourceType.SMB -> "SMB: ${galleryConfig.smbShare.ifBlank { "未配置" }}"
         GallerySourceType.FTP -> "FTP: ${galleryConfig.ftpHost.ifBlank { "未配置" }}"
+        GallerySourceType.WEBDAV -> "WebDAV"
     }
 
     Column(
@@ -176,7 +181,7 @@ fun GalleryScreen(
                 ) {
                     Icon(Icons.Rounded.Settings, contentDescription = "画廊源", tint = colors.accentPrimary, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("SMB/FTP", style = MaterialTheme.typography.labelMedium, color = colors.textPrimary)
+                    Text("数据源", style = MaterialTheme.typography.labelMedium, color = colors.textPrimary)
                 }
             }
 
@@ -191,8 +196,38 @@ fun GalleryScreen(
             }
         }
 
-        // Subfolder navigation bar for SMB / FTP sources
-        if (galleryConfig.sourceType != GallerySourceType.COMFY_HISTORY && (currentPath.isNotEmpty() || folders.isNotEmpty())) {
+        // Quick switcher chips — ONLY displayed for sources the user explicitly enabled
+        if (enabledSources.size > 1) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp)
+                    .padding(bottom = 8.dp)
+            ) {
+                enabledSources.forEach { src ->
+                    val label = when (src) {
+                        GallerySourceType.COMFY_HISTORY -> "ComfyUI 历史"
+                        GallerySourceType.SMB -> "SMB 共享"
+                        GallerySourceType.FTP -> "FTP 远程"
+                        GallerySourceType.WEBDAV -> "WebDAV"
+                    }
+                    FilterChip(
+                        selected = activeSource == src,
+                        onClick = {
+                            if (activeSource != src) {
+                                onUpdateConfig(galleryConfig.copy(sourceType = src))
+                            }
+                        },
+                        label = { Text(label) }
+                    )
+                }
+            }
+        }
+
+        // Subfolder navigation bar for SMB / FTP / WebDAV sources
+        if (activeSource != null && activeSource != GallerySourceType.COMFY_HISTORY && (currentPath.isNotEmpty() || folders.isNotEmpty())) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
@@ -279,7 +314,7 @@ fun GalleryScreen(
                             Spacer(Modifier.height(14.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 OutlinedButton(onClick = { showSourceConfigSheet = true }, shape = RoundedCornerShape(12.dp)) {
-                                    Text("配置 SMB / FTP")
+                                    Text("配置数据源")
                                 }
                                 Button(
                                     onClick = onRefresh,
@@ -314,7 +349,7 @@ fun GalleryScreen(
                         Text("当前目录暂无图像", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "所有图像均保留在服务端，手机端不存储、不缓存生图文件。可点击右上角「SMB/FTP」直连服务端指定出图文件夹。",
+                            text = "所有图像均保留在服务端，手机端不存储、不缓存生图文件。可点击右上角「数据源」按需开启并配置 ComfyUI 历史、SMB、FTP 或 WebDAV。",
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.textSecondary
                         )
@@ -370,7 +405,7 @@ fun GalleryScreen(
 private fun coilModelFor(item: GalleryItem): Any {
     return when (item.sourceType) {
         GallerySourceType.COMFY_HISTORY -> item.imageUrl
-        GallerySourceType.SMB, GallerySourceType.FTP -> RemoteImageRequest(
+        GallerySourceType.SMB, GallerySourceType.FTP, GallerySourceType.WEBDAV -> RemoteImageRequest(
             sourceType = item.sourceType,
             remotePath = item.remotePath,
             cacheKey = item.id
@@ -668,6 +703,11 @@ private fun GallerySourceConfigSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var sourceType by remember { mutableStateOf(initialConfig.sourceType) }
+    var enableHistory by remember { mutableStateOf(initialConfig.enableComfyHistory) }
+    var enableSmb by remember { mutableStateOf(initialConfig.enableSmb) }
+    var enableFtp by remember { mutableStateOf(initialConfig.enableFtp) }
+    var enableWebDav by remember { mutableStateOf(initialConfig.enableWebDav) }
+
     var smbHost by remember { mutableStateOf(initialConfig.smbHost) }
     var smbPort by remember { mutableStateOf(initialConfig.smbPort.toString()) }
     var smbShare by remember { mutableStateOf(initialConfig.smbShare) }
@@ -682,24 +722,43 @@ private fun GallerySourceConfigSheet(
     var ftpPass by remember { mutableStateOf(initialConfig.ftpPassword) }
     var ftpPassive by remember { mutableStateOf(initialConfig.ftpPassiveMode) }
 
-    var isTesting by remember { mutableStateOf(false) }
+    var webdavUrl by remember { mutableStateOf(initialConfig.webdavUrl) }
+    var webdavPath by remember { mutableStateOf(initialConfig.webdavPath) }
+    var webdavUser by remember { mutableStateOf(initialConfig.webdavUsername) }
+    var webdavPass by remember { mutableStateOf(initialConfig.webdavPassword) }
+    var webdavTrustSsl by remember { mutableStateOf(initialConfig.webdavTrustSelfSignedSsl) }
+
+    var testingType by remember { mutableStateOf<GallerySourceType?>(null) }
     var testFeedback by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
 
-    fun buildDraft() = GallerySourceConfig(
-        sourceType = sourceType,
-        smbHost = smbHost.trim(),
-        smbPort = smbPort.toIntOrNull() ?: 445,
-        smbShare = smbShare.trim(),
-        smbPath = smbPath.trim(),
-        smbUsername = smbUser.trim(),
-        smbPassword = smbPass,
-        ftpHost = ftpHost.trim(),
-        ftpPort = ftpPort.toIntOrNull() ?: 21,
-        ftpPath = ftpPath.trim().ifEmpty { "/" },
-        ftpUsername = ftpUser.trim().ifEmpty { "anonymous" },
-        ftpPassword = ftpPass,
-        ftpPassiveMode = ftpPassive
-    )
+    fun buildDraft(overrideType: GallerySourceType = sourceType): GallerySourceConfig {
+        val raw = GallerySourceConfig(
+            sourceType = overrideType,
+            enableComfyHistory = enableHistory,
+            enableSmb = enableSmb,
+            enableFtp = enableFtp,
+            enableWebDav = enableWebDav,
+            smbHost = smbHost.trim(),
+            smbPort = smbPort.toIntOrNull() ?: 445,
+            smbShare = smbShare.trim(),
+            smbPath = smbPath.trim(),
+            smbUsername = smbUser.trim(),
+            smbPassword = smbPass,
+            ftpHost = ftpHost.trim(),
+            ftpPort = ftpPort.toIntOrNull() ?: 21,
+            ftpPath = ftpPath.trim().ifEmpty { "/" },
+            ftpUsername = ftpUser.trim().ifEmpty { "anonymous" },
+            ftpPassword = ftpPass,
+            ftpPassiveMode = ftpPassive,
+            webdavUrl = webdavUrl.trim(),
+            webdavPath = webdavPath.trim(),
+            webdavUsername = webdavUser.trim(),
+            webdavPassword = webdavPass,
+            webdavTrustSelfSignedSsl = webdavTrustSsl
+        )
+        val active = raw.resolvedActiveSource()
+        return if (active != null && overrideType == sourceType) raw.copy(sourceType = active) else raw
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -714,152 +773,259 @@ private fun GallerySourceConfigSheet(
                 .padding(horizontal = 18.dp)
                 .padding(bottom = 28.dp)
         ) {
-            Text("画廊远程数据源", style = MaterialTheme.typography.titleLarge, color = colors.textPrimary)
-            Text("图片全程直读服务端，不写入手机相册也不保留本地缓存", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+            Text("画廊数据源管理", style = MaterialTheme.typography.titleLarge, color = colors.textPrimary)
+            Text("按需开启你要使用的数据源，未开启的数据源不会显示；图片全程零本地缓存直读服务端。", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(
-                    GallerySourceType.COMFY_HISTORY to "ComfyUI 历史",
-                    GallerySourceType.SMB to "SMB 共享",
-                    GallerySourceType.FTP to "FTP 服务器"
-                ).forEach { (type, label) ->
-                    FilterChip(
-                        selected = sourceType == type,
-                        onClick = {
-                            sourceType = type
-                            testFeedback = null
-                        },
-                        label = { Text(label) }
+            // 1. ComfyUI History Toggle Card
+            GallerySourceToggleCard(
+                title = "ComfyUI 历史记录",
+                subtitle = "读取当前服务器 /history 与提示词元数据",
+                enabled = enableHistory,
+                isActive = enableHistory && sourceType == GallerySourceType.COMFY_HISTORY,
+                onEnabledChange = { checked ->
+                    enableHistory = checked
+                    if (checked) sourceType = GallerySourceType.COMFY_HISTORY
+                },
+                onSelectActive = { sourceType = GallerySourceType.COMFY_HISTORY }
+            )
+
+            // 2. SMB Toggle Card
+            GallerySourceToggleCard(
+                title = "SMB 共享文件夹",
+                subtitle = "支持局域网 445 或自定义 FRP 端口直连",
+                enabled = enableSmb,
+                isActive = enableSmb && sourceType == GallerySourceType.SMB,
+                onEnabledChange = { checked ->
+                    enableSmb = checked
+                    if (checked) sourceType = GallerySourceType.SMB
+                },
+                onSelectActive = { sourceType = GallerySourceType.SMB }
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = smbHost,
+                        onValueChange = { smbHost = it },
+                        label = { Text("主机 IP") },
+                        placeholder = { Text("192.168.1.100") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(2f)
                     )
+                    OutlinedTextField(
+                        value = smbPort,
+                        onValueChange = { smbPort = it },
+                        label = { Text("端口") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(0.9f)
+                    )
+                }
+                OutlinedTextField(
+                    value = smbShare,
+                    onValueChange = { smbShare = it },
+                    label = { Text("共享名 (Share Name)") },
+                    placeholder = { Text("例如：ComfyUI") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = smbPath,
+                    onValueChange = { smbPath = it },
+                    label = { Text("子文件夹路径（可选）") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = smbUser,
+                        onValueChange = { smbUser = it },
+                        label = { Text("用户名（可空）") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = smbPass,
+                        onValueChange = { smbPass = it },
+                        label = { Text("密码") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            testingType = GallerySourceType.SMB
+                            testFeedback = null
+                            onTest(buildDraft(GallerySourceType.SMB))
+                                .onSuccess { testFeedback = true to it }
+                                .onFailure { testFeedback = false to (it.message ?: "SMB 测试失败") }
+                            testingType = null
+                        }
+                    },
+                    enabled = testingType == null,
+                    shape = RoundedCornerShape(11.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (testingType == GallerySourceType.SMB) "测试 SMB 中..." else "测试 SMB 连接")
                 }
             }
 
-            when (sourceType) {
-                GallerySourceType.COMFY_HISTORY -> {
-                    Surface(
-                        color = colors.surfaceElevated,
-                        border = BorderStroke(1.dp, colors.borderSubtle),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "直接通过当前连接的 ComfyUI 服务器 /history 与 /view 接口读取最近生成记录与提示词元数据，零本地磁盘缓存。",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.textSecondary,
-                            modifier = Modifier.padding(14.dp)
-                        )
-                    }
+            // 3. FTP Toggle Card
+            GallerySourceToggleCard(
+                title = "FTP 远程目录",
+                subtitle = "支持 UTF-8 与被动模式 (PASV)",
+                enabled = enableFtp,
+                isActive = enableFtp && sourceType == GallerySourceType.FTP,
+                onEnabledChange = { checked ->
+                    enableFtp = checked
+                    if (checked) sourceType = GallerySourceType.FTP
+                },
+                onSelectActive = { sourceType = GallerySourceType.FTP }
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = ftpHost,
+                        onValueChange = { ftpHost = it },
+                        label = { Text("FTP 主机") },
+                        placeholder = { Text("192.168.1.100") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(2f)
+                    )
+                    OutlinedTextField(
+                        value = ftpPort,
+                        onValueChange = { ftpPort = it },
+                        label = { Text("端口") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(0.9f)
+                    )
                 }
-                GallerySourceType.SMB -> {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = smbHost,
-                            onValueChange = { smbHost = it },
-                            label = { Text("主机 IP") },
-                            placeholder = { Text("192.168.1.100") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(2f)
-                        )
-                        OutlinedTextField(
-                            value = smbPort,
-                            onValueChange = { smbPort = it },
-                            label = { Text("端口") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(0.9f)
-                        )
-                    }
+                OutlinedTextField(
+                    value = ftpPath,
+                    onValueChange = { ftpPath = it },
+                    label = { Text("指定出图文件夹路径") },
+                    placeholder = { Text("/") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
-                        value = smbShare,
-                        onValueChange = { smbShare = it },
-                        label = { Text("共享名 (Share Name)") },
-                        placeholder = { Text("例如：ComfyUI_output") },
+                        value = ftpUser,
+                        onValueChange = { ftpUser = it },
+                        label = { Text("用户名") },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
-                        value = smbPath,
-                        onValueChange = { smbPath = it },
-                        label = { Text("子文件夹路径（可选）") },
-                        placeholder = { Text("例如：2026-12 或留空表示共享根目录") },
+                        value = ftpPass,
+                        onValueChange = { ftpPass = it },
+                        label = { Text("密码") },
                         singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.weight(1f)
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = smbUser,
-                            onValueChange = { smbUser = it },
-                            label = { Text("用户名（访客可留空）") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = smbPass,
-                            onValueChange = { smbPass = it },
-                            label = { Text("密码") },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
                 }
-                GallerySourceType.FTP -> {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = ftpHost,
-                            onValueChange = { ftpHost = it },
-                            label = { Text("FTP 主机") },
-                            placeholder = { Text("192.168.1.100") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(2f)
-                        )
-                        OutlinedTextField(
-                            value = ftpPort,
-                            onValueChange = { ftpPort = it },
-                            label = { Text("端口") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(0.9f)
-                        )
-                    }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text("被动模式 (PASV，推荐开启)", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary, modifier = Modifier.weight(1f))
+                    Switch(checked = ftpPassive, onCheckedChange = { ftpPassive = it })
+                }
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            testingType = GallerySourceType.FTP
+                            testFeedback = null
+                            onTest(buildDraft(GallerySourceType.FTP))
+                                .onSuccess { testFeedback = true to it }
+                                .onFailure { testFeedback = false to (it.message ?: "FTP 测试失败") }
+                            testingType = null
+                        }
+                    },
+                    enabled = testingType == null,
+                    shape = RoundedCornerShape(11.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (testingType == GallerySourceType.FTP) "测试 FTP 中..." else "测试 FTP 连接")
+                }
+            }
+
+            // 4. WebDAV Toggle Card
+            GallerySourceToggleCard(
+                title = "WebDAV 远程画廊",
+                subtitle = "兼容 Alist / 群晖 NAS / Nextcloud / rclone",
+                enabled = enableWebDav,
+                isActive = enableWebDav && sourceType == GallerySourceType.WEBDAV,
+                onEnabledChange = { checked ->
+                    enableWebDav = checked
+                    if (checked) sourceType = GallerySourceType.WEBDAV
+                },
+                onSelectActive = { sourceType = GallerySourceType.WEBDAV }
+            ) {
+                OutlinedTextField(
+                    value = webdavUrl,
+                    onValueChange = { webdavUrl = it },
+                    label = { Text("WebDAV 服务地址") },
+                    placeholder = { Text("https://nas.example.com:5006/dav") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = webdavPath,
+                    onValueChange = { webdavPath = it },
+                    label = { Text("子目录路径（可选）") },
+                    placeholder = { Text("例如：ComfyUI/output") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
-                        value = ftpPath,
-                        onValueChange = { ftpPath = it },
-                        label = { Text("指定出图文件夹路径") },
-                        placeholder = { Text("/output") },
+                        value = webdavUser,
+                        onValueChange = { webdavUser = it },
+                        label = { Text("用户名") },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.weight(1f)
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = ftpUser,
-                            onValueChange = { ftpUser = it },
-                            label = { Text("用户名") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = ftpPass,
-                            onValueChange = { ftpPass = it },
-                            label = { Text("密码") },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        Text("被动模式 (PASV，推荐开启)", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary, modifier = Modifier.weight(1f))
-                        Switch(checked = ftpPassive, onCheckedChange = { ftpPassive = it })
-                    }
+                    OutlinedTextField(
+                        value = webdavPass,
+                        onValueChange = { webdavPass = it },
+                        label = { Text("密码") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text("信任自签名 HTTPS 证书", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary, modifier = Modifier.weight(1f))
+                    Switch(checked = webdavTrustSsl, onCheckedChange = { webdavTrustSsl = it })
+                }
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            testingType = GallerySourceType.WEBDAV
+                            testFeedback = null
+                            onTest(buildDraft(GallerySourceType.WEBDAV))
+                                .onSuccess { testFeedback = true to it }
+                                .onFailure { testFeedback = false to (it.message ?: "WebDAV 测试失败") }
+                            testingType = null
+                        }
+                    },
+                    enabled = testingType == null,
+                    shape = RoundedCornerShape(11.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (testingType == GallerySourceType.WEBDAV) "测试 WebDAV 中..." else "测试 WebDAV 连接")
                 }
             }
 
@@ -883,36 +1049,74 @@ private fun GallerySourceConfigSheet(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(
-                    onClick = {
-                        scope.launch {
-                            isTesting = true
-                            testFeedback = null
-                            onTest(buildDraft())
-                                .onSuccess { testFeedback = true to it }
-                                .onFailure { testFeedback = false to (it.message ?: "连接失败") }
-                            isTesting = false
+            Button(
+                onClick = { onSave(buildDraft()) },
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = colors.accentPrimary),
+                modifier = Modifier.fillMaxWidth().height(46.dp)
+            ) {
+                Text("保存并应用", color = Color.White, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun GallerySourceToggleCard(
+    title: String,
+    subtitle: String,
+    enabled: Boolean,
+    isActive: Boolean,
+    onEnabledChange: (Boolean) -> Unit,
+    onSelectActive: () -> Unit,
+    content: (@Composable () -> Unit)? = null
+) {
+    val colors = LocalComfyColors.current
+    Surface(
+        color = colors.surfaceElevated,
+        border = BorderStroke(
+            width = if (isActive) 1.5.dp else 1.dp,
+            color = if (isActive) colors.accentPrimary else colors.borderSubtle
+        ),
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = enabled, onClick = onSelectActive)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(title, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                        if (isActive) {
+                            Spacer(Modifier.width(6.dp))
+                            Surface(
+                                color = colors.accentPrimary.copy(alpha = 0.16f),
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Text(
+                                    text = "当前",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.accentPrimary,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
                         }
-                    },
-                    enabled = !isTesting,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f).height(46.dp)
-                ) {
-                    if (isTesting) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                    } else {
-                        Text("测试连接")
                     }
+                    Text(subtitle, style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
                 }
-                Button(
-                    onClick = { onSave(buildDraft()) },
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.accentPrimary),
-                    modifier = Modifier.weight(1.2f).height(46.dp)
-                ) {
-                    Text("保存并应用", color = Color.White, fontWeight = FontWeight.SemiBold)
-                }
+                Spacer(Modifier.width(8.dp))
+                Switch(checked = enabled, onCheckedChange = onEnabledChange)
+            }
+
+            if (enabled && content != null) {
+                content()
             }
         }
     }

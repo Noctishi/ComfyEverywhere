@@ -621,10 +621,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // ---- Remote Gallery Actions (ComfyUI History / SMB / FTP — Zero Phone Disk Cache) ----
+    // ---- Remote Gallery Actions (ComfyUI History / SMB / FTP / WebDAV — Zero Phone Disk Cache) ----
 
     fun updateGalleryConfig(config: GallerySourceConfig) {
-        profileStore.updateSettings { it.copy(galleryConfig = config) }
+        val resolved = config.resolvedActiveSource()
+        val normalized = if (resolved != null) config.copy(sourceType = resolved) else config
+        profileStore.updateSettings { it.copy(galleryConfig = normalized) }
         _galleryCurrentPath.value = ""
         _galleryFolders.value = emptyList()
         _galleryItems.value = emptyList()
@@ -635,6 +637,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return when (config.sourceType) {
             GallerySourceType.SMB -> remoteGalleryClient.testSmb(config)
             GallerySourceType.FTP -> remoteGalleryClient.testFtp(config)
+            GallerySourceType.WEBDAV -> remoteGalleryClient.testWebDav(config)
             GallerySourceType.COMFY_HISTORY -> {
                 val profile = activeProfile.value
                     ?: return Result.failure(IllegalStateException("未连接 ComfyUI 服务器"))
@@ -657,11 +660,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshGallery() {
         val galleryCfg = settings.value.galleryConfig
+        val activeSource = galleryCfg.resolvedActiveSource()
         viewModelScope.launch {
             _galleryLoading.value = true
             _galleryError.value = null
 
-            when (galleryCfg.sourceType) {
+            when (activeSource) {
+                null -> {
+                    _galleryFolders.value = emptyList()
+                    _galleryItems.value = emptyList()
+                    _galleryError.value = "尚未开启任何画廊数据源，请点击右上角「数据源」开启至少一种"
+                }
                 GallerySourceType.COMFY_HISTORY -> {
                     val profile = activeProfile.value
                     if (profile == null) {
@@ -697,6 +706,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         }
                         .onFailure { err ->
                             _galleryError.value = err.message ?: "FTP 连接失败"
+                        }
+                }
+                GallerySourceType.WEBDAV -> {
+                    remoteGalleryClient.listWebDavDirectory(galleryCfg, _galleryCurrentPath.value)
+                        .onSuccess { listing ->
+                            _galleryCurrentPath.value = listing.currentPath
+                            _galleryFolders.value = listing.folders
+                            _galleryItems.value = listing.images
+                        }
+                        .onFailure { err ->
+                            _galleryError.value = err.message ?: "WebDAV 连接失败"
                         }
                 }
             }

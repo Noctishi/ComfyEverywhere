@@ -32,30 +32,32 @@
 - **实时联动发送至工作流**：工作台与 LoRA 管理器双端保活，支持卡片一键直发、详情页调节 Model / CLIP 权重、触发词复制/注入提示词节点、多目标节点选择，以及追加/替换模式，发送成功后以轻量侧边气泡提示。
 - **持久记忆筛选偏好**：排序方式（最新添加 / 名称正序·倒序 / 最常使用）重启 APP 自动保留。
 
-### 3. 零本地缓存的服务端画廊（支持 ComfyUI 历史 / SMB / FTP）
+### 3. 零本地缓存的服务端画廊（支持 ComfyUI 历史 / SMB / FTP / WebDAV）
+- **按需开关数据源**：在「数据源」面板中独立控制每种画廊源的启停，只显示你需要使用的来源，界面干净清爽。
 - **严格零磁盘缓存**：所有生图作品仅保留在服务端，手机端不自动保存也不产生磁盘缓存文件，预览图全程内存流式解码。
-- **多协议远程直连**：支持直接读取 **ComfyUI `/history`**（查看原图与 Prompt / 模型 / LoRA / 采样器参数），也支持通过 **SMB (SMB2/SMB3)** 或 **FTP (含被动模式 PASV)** 直连服务端/NAS 指定出图目录并浏览多级子文件夹。
+- **多协议远程直连**：支持直接读取 **ComfyUI `/history`**（查看原图与 Prompt / 模型 / LoRA / 采样器参数），也支持通过 **SMB (SMB2/SMB3)**、**FTP (含被动模式 PASV)** 或 **WebDAV (兼容 Alist / 群晖 NAS / Nextcloud / rclone)** 直连服务端指定出图目录并浏览多级子文件夹。
 
 ### 4. 局域网与公网穿透全场景连接
 - 支持局域网 HTTP 明文（如 `http://192.168.x.x:8188`）与公网 HTTPS / FRP / Cloudflare Tunnel / Tailscale。
 - 支持多服务器配置管理、连通性延迟与显卡型号检测、Basic Auth / Bearer Token / 自定义请求头及自签名证书。
-- 支持生图完成系统通知提醒与暗夜深空 / 浅色明净 / 跟随系统主题切换。
+- 支持生图完成系统通知提醒、**暗色 / 亮色** 主题切换，以及「高级选项」次级菜单收纳移动端缩放与触控微调。
 
 ---
 
 ## 📱 快速开始
 
 ### 1. 安装 APK
-前往本仓库 [Releases](../../releases) 页面下载 `ComfyEverywhere-v1.0.0.apk` 安装到 Android 8.0 及以上手机。
+前往本仓库 [Releases](../../releases) 页面下载最新 `ComfyEverywhere-v1.1.0.apk` 安装到 Android 8.0 及以上手机。
 
 ### 2. 电脑端 ComfyUI 准备
 - **局域网访问**：启动 ComfyUI 时确保包含 `--listen 0.0.0.0` 参数，并在 Windows 防火墙放行 `8188` 端口。
 - **公网访问**：通过 FRP、Cloudflare Tunnel 或 Tailscale 映射本地 `8188` 端口即可。
 - **LoRA 管理器联动**：在电脑端安装 [ComfyUI-Lora-Manager](https://github.com/willmiao/ComfyUI-Lora-Manager) 插件，工作流中放置 `Lora Loader (LoraManager)` 或 `Lora Stacker (LoraManager)` 等兼容节点即可实现手机一键发送。
 
-### 3. （可选）配置 SMB / FTP 远程画廊
-- **SMB**：共享电脑上的 ComfyUI `output` 目录，在 APP「画廊 → SMB/FTP」中填写主机 IP、端口（局域网默认 `445`，FRP 则填映射端口）、共享名与账号密码即可。
+### 3. （可选）按需开启 SMB / FTP / WebDAV 远程画廊
+- **SMB**：共享电脑上的 ComfyUI `output` 目录，在 APP「画廊 → 数据源」中开启 SMB 开关并填写主机 IP、端口（局域网默认 `445`，FRP 则填映射端口）、共享名与账号密码即可。
 - **FTP**：可使用任意 FTP 服务端或仓库自带的轻量只读脚本 [`scripts/comfy_ftp_server.example.py`](scripts/comfy_ftp_server.example.py)（基于 `pyftpdlib`，支持 UTF-8 中文目录与 FRP 被动模式）。
+- **WebDAV**：开启 WebDAV 开关后填写 WebDAV 服务地址（如 Alist / 群晖 NAS / Nextcloud）、子目录、账号密码及自签名证书选项即可直连浏览。
 
 ---
 

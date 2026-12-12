@@ -78,12 +78,17 @@ data class ServerProfile(
 enum class GallerySourceType {
     COMFY_HISTORY,
     SMB,
-    FTP
+    FTP,
+    WEBDAV
 }
 
 @Serializable
 data class GallerySourceConfig(
     val sourceType: GallerySourceType = GallerySourceType.COMFY_HISTORY,
+    val enableComfyHistory: Boolean = true,
+    val enableSmb: Boolean = false,
+    val enableFtp: Boolean = false,
+    val enableWebDav: Boolean = false,
     val smbHost: String = "",
     val smbPort: Int = 445,
     val smbShare: String = "",
@@ -96,8 +101,32 @@ data class GallerySourceConfig(
     val ftpPath: String = "/",
     val ftpUsername: String = "anonymous",
     val ftpPassword: String = "",
-    val ftpPassiveMode: Boolean = true
-)
+    val ftpPassiveMode: Boolean = true,
+    val webdavUrl: String = "",
+    val webdavPath: String = "",
+    val webdavUsername: String = "",
+    val webdavPassword: String = "",
+    val webdavTrustSelfSignedSsl: Boolean = false
+) {
+    fun isSourceEnabled(type: GallerySourceType): Boolean = when (type) {
+        GallerySourceType.COMFY_HISTORY -> enableComfyHistory
+        GallerySourceType.SMB -> enableSmb
+        GallerySourceType.FTP -> enableFtp
+        GallerySourceType.WEBDAV -> enableWebDav
+    }
+
+    fun enabledSources(): List<GallerySourceType> = buildList {
+        if (enableComfyHistory) add(GallerySourceType.COMFY_HISTORY)
+        if (enableSmb) add(GallerySourceType.SMB)
+        if (enableFtp) add(GallerySourceType.FTP)
+        if (enableWebDav) add(GallerySourceType.WEBDAV)
+    }
+
+    fun resolvedActiveSource(): GallerySourceType? {
+        if (isSourceEnabled(sourceType)) return sourceType
+        return enabledSources().firstOrNull()
+    }
+}
 
 @Serializable
 data class AppSettings(

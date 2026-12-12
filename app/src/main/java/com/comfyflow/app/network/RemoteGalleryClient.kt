@@ -1,6 +1,9 @@
 package com.comfyflow.app.network
 
+import android.annotation.SuppressLint
 import android.content.Context
+import android.util.Base64
+import android.util.Xml
 import coil.ImageLoader
 import coil.decode.DataSource
 import coil.decode.ImageSource
@@ -23,13 +26,30 @@ import com.hierynomus.smbj.auth.AuthenticationContext
 import com.hierynomus.smbj.share.DiskShare
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okio.Buffer
 import org.apache.commons.net.ftp.FTP
 import org.apache.commons.net.ftp.FTPClient
 import org.apache.commons.net.ftp.FTPReply
+import org.xmlpull.v1.XmlPullParser
 import java.io.ByteArrayOutputStream
+import java.io.StringReader
+import java.net.URI
+import java.net.URLDecoder
+import java.net.URLEncoder
+import java.security.SecureRandom
+import java.security.cert.X509Certificate
+import java.text.SimpleDateFormat
 import java.util.EnumSet
+import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLContext
+import javax.net.ssl.TrustManager
+import javax.net.ssl.X509TrustManager
 
 data class RemoteImageRequest(
     val sourceType: GallerySourceType,
@@ -70,6 +90,258 @@ class RemoteGalleryClient {
         runCatching {
             val listing = listFtpDirectory(config, "").getOrThrow()
             "FTP 连接成功：检测到 ${listing.folders.size} 个子目录，${listing.images.size} 张图片"
+        }
+    }
+
+    suspend fun testWebDav(config: GallerySourceConfig): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val listing = listWebDavDirectory(config, "").getOrThrow()
+            "WebDAV 连接成功：检测到 ${listing.folders.size} 个子目录，${listing.images.size} 张图片"
+        }
+    }
+
+    @SuppressLint("TrustAllX509TrustManager", "CustomX509TrustManager")
+    private fun buildWebDavClient(config: GallerySourceConfig, timeoutSeconds: Long = 15L): OkHttpClient {
+        val builder = OkHttpClient.Builder()
+            .connectTimeout(timeoutSeconds, TimeUnit.SECONDS)
+            .readTimeout(timeoutSeconds, TimeUnit.SECONDS)
+            .writeTimeout(timeoutSeconds, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+
+        val user = config.webdavUsername.trim()
+        val pass = config.webdavPassword
+        if (user.isNotEmpty() || pass.isNotEmpty()) {
+            val cred = Base64.encodeToString("$user:$pass".toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+            builder.addInterceptor { chain ->
+                val req = chain.request().newBuilder()
+                    .header("Authorization", "Basic $cred")
+                    .build()
+                chain.proceed(req)
+            }
+        }
+
+        if (config.webdavTrustSelfSignedSsl) {
+            val tm = object : X509TrustManager {
+                override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
+                override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
+                override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+            }
+            val ssl = SSLContext.getInstance("TLS").apply {
+                init(null, arrayOf<TrustManager>(tm), SecureRandom())
+            }
+            builder.sslSocketFactory(ssl.socketFactory, tm)
+            builder.hostnameVerifier { _, _ -> true }
+        }
+        return builder.build()
+    }
+
+    private fun encodePathSegments(path: String): String {
+        return path.trim('/').split('/')
+            .filter { it.isNotBlank() }
+            .joinToString("/") { seg ->
+                URLEncoder.encode(seg, "UTF-8").replace("+", "%20")
+            }
+    }
+
+    private fun parseHttpDateToMillis(raw: String): Long {
+        val s = raw.trim()
+        if (s.isEmpty()) return 0L
+        val patterns = listOf(
+            "EEE, dd MMM yyyy HH:mm:ss zzz",
+            "EEE, dd-MMM-yy HH:mm:ss zzz",
+            "yyyy-MM-dd'T'HH:mm:ss'Z'",
+            "yyyy-MM-dd'T'HH:mm:ssXXX"
+        )
+        for (pat in patterns) {
+            runCatching {
+                val sdf = SimpleDateFormat(pat, Locale.US)
+                sdf.timeZone = TimeZone.getTimeZone("GMT")
+                return sdf.parse(s)?.time ?: 0L
+            }
+        }
+        return 0L
+    }
+
+    suspend fun listWebDavDirectory(
+        config: GallerySourceConfig,
+        subPath: String
+    ): Result<RemoteGalleryListing> = withContext(Dispatchers.IO) {
+        val rawUrl = config.webdavUrl.trim().trimEnd('/')
+        if (rawUrl.isEmpty()) {
+            return@withContext Result.failure(IllegalArgumentException("请填写 WebDAV 服务地址（如 https://dav.example.com/dav）"))
+        }
+        val normalizedBase = if (rawUrl.startsWith("http://", true) || rawUrl.startsWith("https://", true)) {
+            rawUrl
+        } else {
+            "http://$rawUrl"
+        }
+
+        val baseSub = config.webdavPath.trim().replace('\\', '/').trim('/')
+        val extraSub = subPath.trim().replace('\\', '/').trim('/')
+        val combinedSub = listOf(baseSub, extraSub).filter { it.isNotEmpty() }.joinToString("/")
+        val targetUrl = if (combinedSub.isEmpty()) {
+            "$normalizedBase/"
+        } else {
+            "$normalizedBase/${encodePathSegments(combinedSub)}/"
+        }
+
+        val propfindXml = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <d:propfind xmlns:d="DAV:">
+              <d:prop>
+                <d:resourcetype/>
+                <d:getcontentlength/>
+                <d:getlastmodified/>
+                <d:displayname/>
+              </d:prop>
+            </d:propfind>
+        """.trimIndent()
+
+        try {
+            val client = buildWebDavClient(config, timeoutSeconds = 15L)
+            val req = Request.Builder()
+                .url(targetUrl)
+                .header("Depth", "1")
+                .method("PROPFIND", propfindXml.toRequestBody("application/xml; charset=utf-8".toMediaType()))
+                .build()
+
+            client.newCall(req).execute().use { resp ->
+                if (resp.code == 401 || resp.code == 403) {
+                    return@withContext Result.failure(IllegalStateException("WebDAV 认证失败 (HTTP ${resp.code})，请检查用户名与密码"))
+                }
+                if (resp.code !in 200..299) {
+                    return@withContext Result.failure(IllegalStateException("WebDAV 请求失败 (HTTP ${resp.code})，请检查目录路径与服务状态"))
+                }
+
+                val xmlStr = resp.body?.string().orEmpty()
+                val reqUri = URI(targetUrl)
+                val reqPathDecoded = runCatching {
+                    URLDecoder.decode(reqUri.rawPath.orEmpty(), "UTF-8")
+                }.getOrDefault(reqUri.path.orEmpty()).trimEnd('/')
+
+                val folders = mutableListOf<RemoteDirectoryEntry>()
+                val images = mutableListOf<GalleryItem>()
+
+                val parser = Xml.newPullParser()
+                parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
+                parser.setInput(StringReader(xmlStr))
+
+                var inResponse = false
+                var inResourceType = false
+                var href = ""
+                var displayName = ""
+                var isCollection = false
+                var contentLength = 0L
+                var lastModified = 0L
+                var currentTag = ""
+
+                var event = parser.eventType
+                while (event != XmlPullParser.END_DOCUMENT) {
+                    when (event) {
+                        XmlPullParser.START_TAG -> {
+                            val local = parser.name.orEmpty().lowercase(Locale.US)
+                            when (local) {
+                                "response" -> {
+                                    inResponse = true
+                                    inResourceType = false
+                                    href = ""
+                                    displayName = ""
+                                    isCollection = false
+                                    contentLength = 0L
+                                    lastModified = 0L
+                                    currentTag = ""
+                                }
+                                "resourcetype" -> if (inResponse) inResourceType = true
+                                "collection" -> if (inResponse && inResourceType) isCollection = true
+                                else -> if (inResponse) currentTag = local
+                            }
+                        }
+                        XmlPullParser.TEXT -> {
+                            if (inResponse && currentTag.isNotEmpty()) {
+                                val text = parser.text?.trim().orEmpty()
+                                if (text.isNotEmpty()) {
+                                    when (currentTag) {
+                                        "href" -> href += text
+                                        "displayname" -> displayName += text
+                                        "getcontentlength" -> contentLength = text.toLongOrNull() ?: contentLength
+                                        "getlastmodified" -> lastModified = parseHttpDateToMillis(text)
+                                    }
+                                }
+                            }
+                        }
+                        XmlPullParser.END_TAG -> {
+                            val local = parser.name.orEmpty().lowercase(Locale.US)
+                            if (local == "resourcetype") inResourceType = false
+                            if (local == currentTag) currentTag = ""
+                            if (local == "response" && inResponse) {
+                                inResponse = false
+                                val trimmedHref = href.trim()
+                                if (trimmedHref.isNotEmpty()) {
+                                    val resolvedUri = runCatching { reqUri.resolve(trimmedHref) }.getOrNull()
+                                    if (resolvedUri != null) {
+                                        val entryPathDecoded = runCatching {
+                                            URLDecoder.decode(resolvedUri.rawPath.orEmpty(), "UTF-8")
+                                        }.getOrDefault(resolvedUri.path.orEmpty()).trimEnd('/')
+
+                                        // Skip self directory entry
+                                        if (!entryPathDecoded.equals(reqPathDecoded, ignoreCase = true)) {
+                                            val leaf = entryPathDecoded.substringAfterLast('/').ifBlank { displayName.trim() }
+                                            if (leaf.isNotEmpty() && leaf != "." && leaf != "..") {
+                                                val relChild = if (extraSub.isEmpty()) leaf else "$extraSub/$leaf"
+                                                if (isCollection || trimmedHref.endsWith("/")) {
+                                                    folders.add(RemoteDirectoryEntry(name = leaf, fullPath = relChild))
+                                                } else if (isImageFile(leaf)) {
+                                                    val fullUrl = resolvedUri.toString()
+                                                    images.add(
+                                                        GalleryItem(
+                                                            id = "webdav_${fullUrl}_$lastModified",
+                                                            promptId = "",
+                                                            filename = leaf,
+                                                            subfolder = extraSub,
+                                                            type = "webdav",
+                                                            imageUrl = fullUrl,
+                                                            sourceType = GallerySourceType.WEBDAV,
+                                                            remotePath = fullUrl,
+                                                            fileSizeBytes = contentLength,
+                                                            modifiedAt = lastModified
+                                                        )
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    event = parser.next()
+                }
+
+                Result.success(
+                    RemoteGalleryListing(
+                        currentPath = extraSub,
+                        folders = folders.distinctBy { it.fullPath }.sortedBy { it.name.lowercase(Locale.US) },
+                        images = images.distinctBy { it.id }.sortedByDescending { it.modifiedAt }
+                    )
+                )
+            }
+        } catch (e: Exception) {
+            Result.failure(IllegalStateException("WebDAV 连接失败：${e.message ?: e.javaClass.simpleName}", e))
+        }
+    }
+
+    suspend fun readWebDavBytes(
+        config: GallerySourceConfig,
+        remoteUrl: String
+    ): ByteArray = withContext(Dispatchers.IO) {
+        val client = buildWebDavClient(config, timeoutSeconds = 25L)
+        val req = Request.Builder().url(remoteUrl).get().build()
+        client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) {
+                throw IllegalStateException("读取 WebDAV 图片失败 (HTTP ${resp.code})")
+            }
+            resp.body?.bytes() ?: throw IllegalStateException("空图片数据")
         }
     }
 
@@ -300,6 +572,7 @@ class RemoteImageFetcher(
         val bytes = when (request.sourceType) {
             GallerySourceType.SMB -> client.readSmbBytes(config, request.remotePath)
             GallerySourceType.FTP -> client.readFtpBytes(config, request.remotePath)
+            GallerySourceType.WEBDAV -> client.readWebDavBytes(config, request.remotePath)
             GallerySourceType.COMFY_HISTORY -> throw IllegalStateException("Unsupported source")
         }
         val mime = when {
