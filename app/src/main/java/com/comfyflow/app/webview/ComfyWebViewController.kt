@@ -483,6 +483,7 @@ class ComfyWebViewController(
                         } else {
                             injectWorkspaceWsObserver(view)
                             injectAppModeAutoSwitchHelper(view)
+                            injectAppRenamePersistenceFix(view)
                         }
                     }
                 }
@@ -864,6 +865,175 @@ class ComfyWebViewController(
                         } catch (e) {}
                     }
                 };
+            })();
+        """.trimIndent()
+        webView.evaluateJavascript(js, null)
+    }
+
+    private fun injectAppRenamePersistenceFix(webView: WebView) {
+        val js = """
+            (function() {
+                if (window.__ceAppRenameFixInstalled) return;
+                function installFix() {
+                    if (window.__ceAppRenameFixInstalled) return true;
+                    if (!window.app || !window.app.graph) return false;
+                    window.__ceAppRenameFixInstalled = true;
+                    var PROP_KEY = '__ce_widget_labels';
+
+                    function getPinia() {
+                        try { var r = document.querySelector('#vue-app'); return r && r.__vue_app__ && r.__vue_app__.config && r.__vue_app__.config.globalProperties && r.__vue_app__.config.globalProperties.${'$'}pinia; } catch (e) { return null; }
+                    }
+                    function getWidgetStore() { try { var p = getPinia(); return p && p._s && p._s.get('widgetValue'); } catch (e) { return null; } }
+                    function getWorkflowStore() { try { var p = getPinia(); return p && p._s && p._s.get('workflow'); } catch (e) { return null; } }
+                    function walkNodes(g, fn, seen) {
+                        seen = seen || new WeakSet();
+                        if (!g || seen.has(g)) return;
+                        seen.add(g);
+                        var nodes = g._nodes || g.nodes || [];
+                        for (var i = 0; i < nodes.length; i++) {
+                            var n = nodes[i];
+                            if (!n) continue;
+                            fn(n, g);
+                            if (n.subgraph) walkNodes(n.subgraph, fn, seen);
+                        }
+                    }
+                    function readLiveLabel(w, ws) {
+                        var sl = '';
+                        try {
+                            if (ws && w.widgetId && typeof ws.getWidget === 'function') {
+                                var st = ws.getWidget(w.widgetId);
+                                if (st && typeof st.label === 'string') sl = st.label.trim();
+                            }
+                        } catch (e) {}
+                        var wl = typeof w.label === 'string' ? w.label.trim() : '';
+                        return sl || wl || '';
+                    }
+                    function captureNode(node, extraMap, ws, allowDelete) {
+                        if (!node || !Array.isArray(node.widgets)) return;
+                        var nodeMap = (node.properties && node.properties[PROP_KEY] && typeof node.properties[PROP_KEY] === 'object')
+                            ? Object.assign({}, node.properties[PROP_KEY]) : {};
+                        for (var i = 0; i < node.widgets.length; i++) {
+                            var w = node.widgets[i];
+                            if (!w || !w.name) continue;
+                            var lbl = readLiveLabel(w, ws);
+                            var ek = node.id + ':' + w.name;
+                            if (lbl && lbl !== w.name) {
+                                nodeMap[w.name] = lbl;
+                                if (extraMap) extraMap[ek] = lbl;
+                            } else if (allowDelete) {
+                                delete nodeMap[w.name];
+                                if (extraMap) delete extraMap[ek];
+                            }
+                        }
+                        if (Object.keys(nodeMap).length > 0) {
+                            node.properties = node.properties || {};
+                            node.properties[PROP_KEY] = nodeMap;
+                        } else if (allowDelete && node.properties) {
+                            delete node.properties[PROP_KEY];
+                        }
+                    }
+                    function captureAll(g, allowDelete) {
+                        if (!g) return;
+                        var ws = getWidgetStore();
+                        g.extra = g.extra || {};
+                        var extraMap = (g.extra[PROP_KEY] && typeof g.extra[PROP_KEY] === 'object') ? Object.assign({}, g.extra[PROP_KEY]) : {};
+                        walkNodes(g, function(n) { captureNode(n, extraMap, ws, allowDelete); });
+                        if (Object.keys(extraMap).length > 0) g.extra[PROP_KEY] = extraMap;
+                        else if (allowDelete) delete g.extra[PROP_KEY];
+                    }
+                    function restoreAll(g) {
+                        if (!g) return;
+                        var ws = getWidgetStore();
+                        var extraMap = (g.extra && g.extra[PROP_KEY] && typeof g.extra[PROP_KEY] === 'object') ? g.extra[PROP_KEY] : {};
+                        var restored = false;
+                        walkNodes(g, function(node) {
+                            if (!Array.isArray(node.widgets)) return;
+                            var nodeMap = (node.properties && node.properties[PROP_KEY] && typeof node.properties[PROP_KEY] === 'object') ? node.properties[PROP_KEY] : null;
+                            for (var i = 0; i < node.widgets.length; i++) {
+                                var w = node.widgets[i];
+                                if (!w || !w.name) continue;
+                                var saved = (nodeMap && typeof nodeMap[w.name] === 'string' && nodeMap[w.name].trim())
+                                    || (typeof extraMap[node.id + ':' + w.name] === 'string' && extraMap[node.id + ':' + w.name].trim()) || '';
+                                if (!saved || saved === w.name) continue;
+                                if (w.label !== saved) { w.label = saved; restored = true; }
+                                try {
+                                    if (ws && w.widgetId && typeof ws.getWidget === 'function') {
+                                        var st = ws.getWidget(w.widgetId);
+                                        if (st && st.label !== saved) { st.label = saved; restored = true; }
+                                    }
+                                } catch (e) {}
+                                try {
+                                    if (Array.isArray(node.inputs)) {
+                                        var slot = node.inputs.find(function(inp) { return inp && ((w.widgetId && inp.widgetId === w.widgetId) || (inp.widget && inp.widget.name === w.name)); });
+                                        if (slot && slot.label !== saved) { slot.label = saved; restored = true; }
+                                    }
+                                } catch (e) {}
+                            }
+                        });
+                        if (restored) { try { window.app && window.app.canvas && window.app.canvas.setDirty(true, true); } catch (e) {} }
+                    }
+                    function scheduleRestore(g) {
+                        restoreAll(g);
+                        setTimeout(function() { restoreAll(g); }, 150);
+                        setTimeout(function() { restoreAll(g); }, 600);
+                        setTimeout(function() { restoreAll(g); }, 1500);
+                        setTimeout(function() { restoreAll(g); }, 2800);
+                    }
+                    function hookGraph(g) {
+                        if (!g || g.__ceRenameHooksAttached) return;
+                        g.__ceRenameHooksAttached = true;
+                        if (typeof g.serialize === 'function') {
+                            var origSer = g.serialize;
+                            g.serialize = function() {
+                                try { captureAll(this, false); } catch (e) {}
+                                return origSer.apply(this, arguments);
+                            };
+                        }
+                        if (typeof g.configure === 'function') {
+                            var origCfg = g.configure;
+                            g.configure = function() {
+                                var r = origCfg.apply(this, arguments);
+                                try { scheduleRestore(this); } catch (e) {}
+                                return r;
+                            };
+                        }
+                        try {
+                            if (g.events && typeof g.events.addEventListener === 'function') {
+                                g.events.addEventListener('node:slot-label:changed', function(ev) {
+                                    try {
+                                        var nid = ev && ev.detail ? ev.detail.nodeId : undefined;
+                                        var ws = getWidgetStore();
+                                        g.extra = g.extra || {};
+                                        var extraMap = (g.extra[PROP_KEY] && typeof g.extra[PROP_KEY] === 'object') ? Object.assign({}, g.extra[PROP_KEY]) : {};
+                                        var tn = nid !== undefined && typeof g.getNodeById === 'function' ? g.getNodeById(nid) : null;
+                                        if (tn) {
+                                            captureNode(tn, extraMap, ws, true);
+                                            if (Object.keys(extraMap).length > 0) g.extra[PROP_KEY] = extraMap;
+                                            else delete g.extra[PROP_KEY];
+                                        } else {
+                                            captureAll(g, true);
+                                        }
+                                        var wfs = getWorkflowStore();
+                                        if (wfs && wfs.activeWorkflow && wfs.activeWorkflow.changeTracker && typeof wfs.activeWorkflow.changeTracker.captureCanvasState === 'function') {
+                                            wfs.activeWorkflow.changeTracker.captureCanvasState();
+                                        }
+                                    } catch (e) {}
+                                });
+                                g.events.addEventListener('configured', function() { scheduleRestore(g); });
+                            }
+                        } catch (e) {}
+                    }
+                    hookGraph(window.app.graph);
+                    scheduleRestore(window.app.graph);
+                    return true;
+                }
+                if (!installFix()) {
+                    var cnt = 0;
+                    var t = setInterval(function() {
+                        cnt++;
+                        if (installFix() || cnt > 30) clearInterval(t);
+                    }, 500);
+                }
             })();
         """.trimIndent()
         webView.evaluateJavascript(js, null)

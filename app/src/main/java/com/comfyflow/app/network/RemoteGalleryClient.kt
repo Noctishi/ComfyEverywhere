@@ -28,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okio.Buffer
@@ -100,25 +101,45 @@ class RemoteGalleryClient {
         }
     }
 
+    @Volatile
+    private var cachedWebDavKey: String? = null
+    @Volatile
+    private var cachedWebDavClient: OkHttpClient? = null
+
     @SuppressLint("TrustAllX509TrustManager", "CustomX509TrustManager")
-    private fun buildWebDavClient(config: GallerySourceConfig, timeoutSeconds: Long = 15L): OkHttpClient {
+    private fun buildWebDavClient(config: GallerySourceConfig, baseHost: String, timeoutSeconds: Long = 20L): OkHttpClient {
+        val user = config.webdavUsername.trim()
+        val pass = config.webdavPassword
+        val cacheKey = "$baseHost|$user|$pass|${config.webdavTrustSelfSignedSsl}"
+        cachedWebDavClient?.let { existing ->
+            if (cachedWebDavKey == cacheKey) return existing
+        }
+
         val builder = OkHttpClient.Builder()
             .connectTimeout(timeoutSeconds, TimeUnit.SECONDS)
             .readTimeout(timeoutSeconds, TimeUnit.SECONDS)
             .writeTimeout(timeoutSeconds, TimeUnit.SECONDS)
+            .protocols(listOf(Protocol.HTTP_1_1))
+            .retryOnConnectionFailure(true)
             .followRedirects(true)
             .followSslRedirects(true)
 
-        val user = config.webdavUsername.trim()
-        val pass = config.webdavPassword
-        if (user.isNotEmpty() || pass.isNotEmpty()) {
-            val cred = Base64.encodeToString("$user:$pass".toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
-            builder.addInterceptor { chain ->
-                val req = chain.request().newBuilder()
-                    .header("Authorization", "Basic $cred")
-                    .build()
-                chain.proceed(req)
+        val cred = if (user.isNotEmpty() || pass.isNotEmpty()) {
+            Base64.encodeToString("$user:$pass".toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+        } else null
+
+        // Network interceptor ensures Basic Auth is ONLY sent to the WebDAV origin host
+        // and NEVER leaked to cross-host 302 CDN redirects (e.g. PikPak download CDN)!
+        builder.addNetworkInterceptor { chain ->
+            val orig = chain.request()
+            val b = orig.newBuilder()
+                .header("User-Agent", "Mozilla/5.0 (Android) ComfyEverywhere/1.1")
+            if (cred != null && orig.url.host.equals(baseHost, ignoreCase = true)) {
+                b.header("Authorization", "Basic $cred")
+            } else if (!orig.url.host.equals(baseHost, ignoreCase = true)) {
+                b.removeHeader("Authorization")
             }
+            chain.proceed(b.build())
         }
 
         if (config.webdavTrustSelfSignedSsl) {
@@ -133,7 +154,10 @@ class RemoteGalleryClient {
             builder.sslSocketFactory(ssl.socketFactory, tm)
             builder.hostnameVerifier { _, _ -> true }
         }
-        return builder.build()
+        val built = builder.build()
+        cachedWebDavKey = cacheKey
+        cachedWebDavClient = built
+        return built
     }
 
     private fun encodePathSegments(path: String): String {
@@ -199,7 +223,8 @@ class RemoteGalleryClient {
         """.trimIndent()
 
         try {
-            val client = buildWebDavClient(config, timeoutSeconds = 15L)
+            val baseHost = runCatching { URI(normalizedBase).host.orEmpty() }.getOrDefault("")
+            val client = buildWebDavClient(config, baseHost = baseHost, timeoutSeconds = 18L)
             val req = Request.Builder()
                 .url(targetUrl)
                 .header("Depth", "1")
@@ -335,7 +360,10 @@ class RemoteGalleryClient {
         config: GallerySourceConfig,
         remoteUrl: String
     ): ByteArray = withContext(Dispatchers.IO) {
-        val client = buildWebDavClient(config, timeoutSeconds = 25L)
+        val rawBase = config.webdavUrl.trim()
+        val normalizedBase = if (rawBase.startsWith("http://", true) || rawBase.startsWith("https://", true)) rawBase else "http://$rawBase"
+        val baseHost = runCatching { URI(normalizedBase).host.orEmpty() }.getOrDefault("")
+        val client = buildWebDavClient(config, baseHost = baseHost, timeoutSeconds = 25L)
         val req = Request.Builder().url(remoteUrl).get().build()
         client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) {
