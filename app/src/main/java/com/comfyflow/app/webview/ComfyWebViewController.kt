@@ -22,18 +22,29 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import com.comfyflow.app.data.BatchQueueResult
 import com.comfyflow.app.data.BridgeActionType
 import com.comfyflow.app.data.LoraBridgeEvent
 import com.comfyflow.app.data.ServerProfile
+import com.comfyflow.app.data.TriggerWordItemMeta
+import com.comfyflow.app.data.TriggerWordPreset
 import com.comfyflow.app.network.ComfyApiClient
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.ByteArrayInputStream
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 data class WebPageState(
     val isLoading: Boolean = false,
@@ -72,6 +83,7 @@ class ComfyWebViewController(
     private var workspaceCompactScaleEnabled: Boolean = true
     private var appModeAutoSwitchOutputEnabled: Boolean = true
     private var pendingOpenSettingsAfterLoad: Boolean = false
+    private val pendingBatchQueueCalls = ConcurrentHashMap<String, CompletableDeferred<BatchQueueResult>>()
 
     val workspaceWebView: WebView = createConfiguredWebView(isLoraManager = false)
     val loraWebView: WebView = createConfiguredWebView(isLoraManager = true)
@@ -379,6 +391,221 @@ class ComfyWebViewController(
         }
     }
 
+    suspend fun applyTriggersAndQueue(
+        activeWords: List<String>,
+        allWords: List<String>,
+        wordMeta: Map<String, TriggerWordItemMeta>?,
+        presets: List<TriggerWordPreset>?,
+        batchCount: Int
+    ): BatchQueueResult {
+        if (!_workspaceState.value.isLoadedOnce) {
+            return BatchQueueResult(ok = false, error = "工作台页面尚未加载完成，请先在「应用」页打开工作流")
+        }
+        val reqId = UUID.randomUUID().toString()
+        val deferred = CompletableDeferred<BatchQueueResult>()
+        pendingBatchQueueCalls[reqId] = deferred
+
+        val reqIdJson = json.encodeToString(reqId)
+        val activeJson = buildJsonArray { activeWords.forEach { add(JsonPrimitive(it)) } }.toString()
+        val allJson = buildJsonArray { allWords.forEach { add(JsonPrimitive(it)) } }.toString()
+        val metaJson = buildJsonObject {
+            wordMeta?.forEach { (k, v) ->
+                put(k, buildJsonObject {
+                    put("category", v.category)
+                    put("code", v.code)
+                    put("color", v.color)
+                    if (v.note.isNotBlank()) put("note", v.note)
+                    if (v.previewUrl.isNotBlank()) put("preview_url", v.previewUrl)
+                })
+            }
+        }.toString()
+        val presetsJson = buildJsonArray {
+            presets?.forEach { p ->
+                add(buildJsonObject {
+                    put("id", p.id)
+                    put("name", p.name)
+                    put("words", buildJsonArray { p.words.forEach { add(JsonPrimitive(it)) } })
+                    if (p.previewUrl.isNotBlank()) put("preview_url", p.previewUrl)
+                    if (p.note.isNotBlank()) put("note", p.note)
+                })
+            }
+        }.toString()
+        val safeBatch = batchCount.coerceIn(1, 50)
+
+        val js = """
+            (function() {
+                var reqId = $reqIdJson;
+                function reply(ok, updatedNodes, err) {
+                    try {
+                        if (window.ComfyFlowBridge && typeof window.ComfyFlowBridge.onBatchQueueResult === 'function') {
+                            window.ComfyFlowBridge.onBatchQueueResult(reqId, !!ok, updatedNodes || 0, err ? String(err) : '');
+                        }
+                    } catch (e) {}
+                }
+                (async function() {
+                    try {
+                        if (!window.app || !window.app.graph) {
+                            reply(false, 0, 'ComfyUI 工作台尚未加载完成');
+                            return;
+                        }
+                        var activeWords = $activeJson;
+                        var allWords = $allJson;
+                        var wordMeta = $metaJson;
+                        var presets = $presetsJson;
+                        var batchCount = $safeBatch;
+
+                        function walkNodes(g, fn, seen) {
+                            seen = seen || new WeakSet();
+                            if (!g || seen.has(g)) return;
+                            seen.add(g);
+                            var nodes = g._nodes || g.nodes || [];
+                            for (var i = 0; i < nodes.length; i++) {
+                                var n = nodes[i];
+                                if (!n) continue;
+                                fn(n);
+                                if (n.subgraph) walkNodes(n.subgraph, fn, seen);
+                            }
+                        }
+                        function norm(s) {
+                            return String(s || '').trim().toLowerCase().replace(/\s+/g, ' ').replace(/,+\s*${'$'}/g, '');
+                        }
+                        function splitTokens(s) {
+                            return String(s || '').split(',').map(function(x) { return x.trim(); }).filter(Boolean);
+                        }
+
+                        var activeSet = new Set(activeWords.map(norm).filter(Boolean));
+                        var activeTokens = new Set();
+                        activeWords.forEach(function(w) {
+                            splitTokens(w).forEach(function(tok) {
+                                var nt = norm(tok);
+                                if (nt) activeTokens.add(nt);
+                            });
+                        });
+
+                        var updatedNodes = 0;
+                        walkNodes(window.app.graph, function(node) {
+                            var cls = node.comfyClass || node.type || '';
+                            if (cls !== 'TriggerWord Toggle (LoraManager)') return;
+                            try {
+                                if (typeof node.setTriggerWordMeta === 'function') {
+                                    node.setTriggerWordMeta(wordMeta, presets);
+                                }
+                            } catch (e) {}
+
+                            var tagWidget = Array.isArray(node.widgets)
+                                ? node.widgets.find(function(w) { return w && w.name === 'toggle_trigger_words'; })
+                                : null;
+                            if (!tagWidget) return;
+
+                            var groupModeWidget = node.widgets.find(function(w) { return w && w.name === 'group_mode'; });
+                            var isGroupMode = groupModeWidget ? !!groupModeWidget.value : true;
+
+                            var current = Array.isArray(tagWidget.value) ? tagWidget.value.slice() : [];
+                            var existingKeys = new Set(current.map(function(t) { return norm(t && t.text); }));
+                            var mergedOrder = [];
+                            var seenOrder = new Set();
+                            (allWords || []).concat(activeWords || []).forEach(function(w) {
+                                var s = String(w || '').trim();
+                                var k = norm(s);
+                                if (s && !seenOrder.has(k)) {
+                                    seenOrder.add(k);
+                                    mergedOrder.push(s);
+                                }
+                            });
+
+                            function makeGroupTag(text, isActive) {
+                                return {
+                                    text: text,
+                                    active: !!isActive,
+                                    highlighted: false,
+                                    strength: null,
+                                    items: splitTokens(text).map(function(tok) {
+                                        return { text: tok, active: true, highlighted: false, strength: null };
+                                    })
+                                };
+                            }
+
+                            if (current.length === 0 && mergedOrder.length > 0) {
+                                if (isGroupMode) {
+                                    current = mergedOrder.map(function(w) { return makeGroupTag(w, activeSet.has(norm(w))); });
+                                } else {
+                                    var seenTok = new Set();
+                                    mergedOrder.forEach(function(w) {
+                                        splitTokens(w).forEach(function(tok) {
+                                            var tk = norm(tok);
+                                            if (tok && !seenTok.has(tk)) {
+                                                seenTok.add(tk);
+                                                current.push({ text: tok, active: activeTokens.has(tk), highlighted: false, strength: null });
+                                            }
+                                        });
+                                    });
+                                }
+                            } else {
+                                if (isGroupMode) {
+                                    activeWords.forEach(function(w) {
+                                        var s = String(w || '').trim();
+                                        if (s && !existingKeys.has(norm(s))) {
+                                            current.push(makeGroupTag(s, true));
+                                            existingKeys.add(norm(s));
+                                        }
+                                    });
+                                }
+                                current = current.map(function(t) {
+                                    var key = norm(t && t.text);
+                                    var shouldActive = isGroupMode
+                                        ? activeSet.has(key)
+                                        : (activeSet.has(key) || activeTokens.has(key));
+                                    var next = Object.assign({}, t, { active: shouldActive });
+                                    if (shouldActive && Array.isArray(next.items)) {
+                                        next.items = next.items.map(function(it) { return Object.assign({}, it, { active: true }); });
+                                    }
+                                    return next;
+                                });
+                            }
+
+                            tagWidget.value = current;
+                            if (typeof tagWidget.callback === 'function') {
+                                try { tagWidget.callback(current); } catch (e) {}
+                            }
+                            updatedNodes++;
+                        });
+
+                        try {
+                            if (window.app.canvas && typeof window.app.canvas.setDirty === 'function') {
+                                window.app.canvas.setDirty(true, true);
+                            }
+                        } catch (e) {}
+
+                        if (typeof window.app.queuePrompt === 'function') {
+                            await window.app.queuePrompt(0, batchCount);
+                            reply(true, updatedNodes, '');
+                            return;
+                        }
+
+                        var runBtn = Array.from(document.querySelectorAll('button, [role="button"]')).find(function(b) {
+                            var txt = (b.innerText || b.textContent || b.getAttribute('aria-label') || '').trim().toLowerCase();
+                            return txt === 'run' || txt === '运行' || txt === 'queue prompt' || txt === '生成';
+                        });
+                        if (runBtn) {
+                            runBtn.click();
+                            reply(true, updatedNodes, '');
+                            return;
+                        }
+                        reply(false, updatedNodes, '未找到 ComfyUI 队列执行入口 (app.queuePrompt)');
+                    } catch (e) {
+                        reply(false, 0, e && e.message ? e.message : String(e));
+                    }
+                })();
+            })();
+        """.trimIndent()
+
+        mainHandler.post { workspaceWebView.evaluateJavascript(js, null) }
+
+        val res = withTimeoutOrNull(15000L) { deferred.await() }
+        pendingBatchQueueCalls.remove(reqId)
+        return res ?: BatchQueueResult(ok = false, error = "等待工作台入队响应超时，请先在「应用」页打开工作流")
+    }
+
     fun canGoBackWorkspace(): Boolean = workspaceWebView.canGoBack()
     fun goBackWorkspace() = workspaceWebView.goBack()
 
@@ -677,7 +904,7 @@ class ComfyWebViewController(
                         var data = msg.data || {};
 
                         if (window.ComfyFlowBridge && typeof window.ComfyFlowBridge.onComfyWsMessage === 'function') {
-                            if (t === 'status' || t === 'execution_start' || t === 'executing' || t === 'progress' ||
+                            if (t === 'status' || t === 'execution_start' || t === 'executing' || t === 'executed' || t === 'progress' ||
                                 t === 'execution_success' || t === 'execution_interrupted' || t === 'execution_error') {
                                 window.ComfyFlowBridge.onComfyWsMessage(t, JSON.stringify(data));
                             }
@@ -1615,6 +1842,13 @@ class ComfyWebViewController(
         @JavascriptInterface
         fun onComfyWsMessage(type: String, payloadJson: String) {
             mainHandler.post { onWorkspaceWsEvent(type, payloadJson) }
+        }
+
+        @JavascriptInterface
+        fun onBatchQueueResult(reqId: String, ok: Boolean, updatedNodes: Int, error: String) {
+            pendingBatchQueueCalls.remove(reqId)?.complete(
+                BatchQueueResult(ok = ok, updatedNodes = updatedNodes, error = error)
+            )
         }
     }
 }

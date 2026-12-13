@@ -6,7 +6,13 @@ import androidx.lifecycle.viewModelScope
 import coil.ImageLoader
 import com.comfyflow.app.data.AppSettings
 import com.comfyflow.app.data.AppTab
+import com.comfyflow.app.data.AutoBatchComboMode
+import com.comfyflow.app.data.AutoBatchSortOption
+import com.comfyflow.app.data.AutoBatchTaskItem
+import com.comfyflow.app.data.AutoBatchTaskStatus
+import com.comfyflow.app.data.AutoBatchTraversalMode
 import com.comfyflow.app.data.BaseModelFilterOption
+import com.comfyflow.app.data.BatchQueueResult
 import com.comfyflow.app.data.BridgeActionType
 import com.comfyflow.app.data.ConnectionTestResult
 import com.comfyflow.app.data.FolderTreeBuilder
@@ -14,6 +20,7 @@ import com.comfyflow.app.data.FolderTreeNode
 import com.comfyflow.app.data.GalleryItem
 import com.comfyflow.app.data.GallerySourceConfig
 import com.comfyflow.app.data.GallerySourceType
+import com.comfyflow.app.data.GeneratedImageRef
 import com.comfyflow.app.data.GenerationState
 import com.comfyflow.app.data.LoraBridgeEvent
 import com.comfyflow.app.data.LoraCategory
@@ -22,6 +29,9 @@ import com.comfyflow.app.data.LoraSortOption
 import com.comfyflow.app.data.ProfileStore
 import com.comfyflow.app.data.RemoteDirectoryEntry
 import com.comfyflow.app.data.ServerProfile
+import com.comfyflow.app.data.TriggerComboRuleEngine
+import com.comfyflow.app.data.TriggerWordItemMeta
+import com.comfyflow.app.data.TriggerWordPreset
 import com.comfyflow.app.data.WorkflowEntry
 import com.comfyflow.app.data.WorkflowTargetNode
 import com.comfyflow.app.network.ComfyApiClient
@@ -30,6 +40,8 @@ import com.comfyflow.app.network.LoraManagerApiClient
 import com.comfyflow.app.network.RemoteGalleryClient
 import com.comfyflow.app.network.TaskLifecycleEvent
 import com.comfyflow.app.utils.MediaSaver
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -43,12 +55,18 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
 
 data class LoraBrowserState(
     val category: LoraCategory = LoraCategory.LORAS,
@@ -79,6 +97,33 @@ data class LoraBrowserState(
     val baseModels: List<BaseModelFilterOption> = emptyList(),
     val registryNodes: List<WorkflowTargetNode> = emptyList(),
     val registryError: String? = null
+)
+
+data class AutoBatchState(
+    val folderTree: List<FolderTreeNode> = emptyList(),
+    val expandedFolderPaths: Set<String> = emptySet(),
+    val selectedFolder: String? = null,
+    val traversalMode: AutoBatchTraversalMode = AutoBatchTraversalMode.HIERARCHICAL_BY_FOLDER,
+    val sortBy: AutoBatchSortOption = AutoBatchSortOption.NAME_ASC,
+    val comboMode: AutoBatchComboMode = AutoBatchComboMode.PRESETS_THEN_RULES,
+    val includeAccessories: Boolean = true,
+    val includeUnclassified: Boolean = true,
+    val autoRenameAndPreview: Boolean = false,
+    val presetNamePrefix: String = "套装",
+    val batchCountText: String = "1",
+    val overrideStrengthText: String = "",
+    val cooldownSecText: String = "1.0",
+    val targetNodes: List<WorkflowTargetNode> = emptyList(),
+    val selectedNodeRegistryKey: String = "__AUTO__",
+    val tasks: List<AutoBatchTaskItem> = emptyList(),
+    val isScanning: Boolean = false,
+    val isRunning: Boolean = false,
+    val isPaused: Boolean = false,
+    val progressDone: Int = 0,
+    val progressTotal: Int = 0,
+    val progressSummary: String = "尚未扫描队列",
+    val queueStatsSummary: String = "0 个任务",
+    val logs: List<String> = emptyList()
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -157,6 +202,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         LoraBrowserState(sortBy = profileStore.settings.value.loraSortBy)
     )
     val loraState: StateFlow<LoraBrowserState> = _loraState.asStateFlow()
+
+    private val _autoBatchState = MutableStateFlow(AutoBatchState())
+    val autoBatchState: StateFlow<AutoBatchState> = _autoBatchState.asStateFlow()
+
+    private var batchRunJob: Job? = null
+    @Volatile private var currentBatchWaiter: CompletableDeferred<String>? = null
+    @Volatile private var batchExpectedCompletions: Int = 1
+    @Volatile private var batchObservedCompletions: Int = 0
+    @Volatile private var batchObservedStart: Boolean = false
+    private val batchCaptureLock = Any()
+    private var batchCapturedPromptId: String = ""
+    private val batchCapturedImages = mutableListOf<GeneratedImageRef>()
 
     private val _bridgeBanner = MutableStateFlow<LoraBridgeEvent?>(null)
     val bridgeBanner: StateFlow<LoraBridgeEvent?> = _bridgeBanner.asStateFlow()
@@ -241,6 +298,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (_loraState.value.items.isEmpty() && !_loraState.value.isLoading && !_loraState.value.useWebViewMode) {
                 reloadLoraBrowser(resetFilters = false)
             }
+        } else if (tab == AppTab.AUTO_BATCH) {
+            refreshAutoBatchFoldersAndNodes(onlyIfEmpty = true)
         }
     }
 
@@ -724,6 +783,524 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // ---- Auto Batch Automation Actions ----
+
+    fun refreshAutoBatchFoldersAndNodes(onlyIfEmpty: Boolean = false) {
+        val profile = activeProfile.value ?: return
+        viewModelScope.launch {
+            if (!onlyIfEmpty || _autoBatchState.value.folderTree.isEmpty()) {
+                loraApiClient.fetchFolders(profile, LoraCategory.LORAS).onSuccess { rawFolders ->
+                    val tree = FolderTreeBuilder.buildTree(rawFolders)
+                    _autoBatchState.update { cur ->
+                        val expanded = if (cur.expandedFolderPaths.isEmpty()) {
+                            tree.filter { it.hasChildren }.map { it.fullPath }.toSet()
+                        } else cur.expandedFolderPaths
+                        cur.copy(folderTree = tree, expandedFolderPaths = expanded)
+                    }
+                }.onFailure { err ->
+                    appendBatchLog("加载 LoRA 目录失败：${err.message}")
+                }
+            }
+            loraApiClient.fetchWorkflowRegistry(profile).onSuccess { nodes ->
+                val loraNodes = nodes.filter { it.supportsLora }
+                _autoBatchState.update { cur ->
+                    val keepSelected = cur.selectedNodeRegistryKey == "__AUTO__" ||
+                        loraNodes.any { it.registryKey == cur.selectedNodeRegistryKey }
+                    cur.copy(
+                        targetNodes = loraNodes,
+                        selectedNodeRegistryKey = if (keepSelected) cur.selectedNodeRegistryKey else "__AUTO__"
+                    )
+                }
+            }.onFailure {
+                _autoBatchState.update { it.copy(targetNodes = emptyList(), selectedNodeRegistryKey = "__AUTO__") }
+            }
+        }
+    }
+
+    fun updateAutoBatchConfig(transform: (AutoBatchState) -> AutoBatchState) {
+        _autoBatchState.update(transform)
+    }
+
+    fun toggleAutoBatchFolderExpanded(path: String) {
+        _autoBatchState.update { cur ->
+            val next = cur.expandedFolderPaths.toMutableSet()
+            if (!next.add(path)) next.remove(path)
+            cur.copy(expandedFolderPaths = next)
+        }
+    }
+
+    fun expandAllAutoBatchFolders() {
+        _autoBatchState.update { cur ->
+            cur.copy(expandedFolderPaths = FolderTreeBuilder.collectAllParentPaths(cur.folderTree))
+        }
+    }
+
+    fun collapseAllAutoBatchFolders() {
+        _autoBatchState.update { it.copy(expandedFolderPaths = emptySet()) }
+    }
+
+    fun scanAutoBatchQueue() {
+        val profile = activeProfile.value ?: run {
+            emitToast("请先配置 ComfyUI 服务器")
+            return
+        }
+        val st = _autoBatchState.value
+        if (st.isRunning) {
+            emitToast("批量任务运行中，请先停止后再扫描")
+            return
+        }
+        viewModelScope.launch {
+            _autoBatchState.update { it.copy(isScanning = true) }
+            try {
+                var roots = _autoBatchState.value.folderTree
+                if (roots.isEmpty()) {
+                    loraApiClient.fetchFolders(profile, LoraCategory.LORAS).onSuccess { raw ->
+                        roots = FolderTreeBuilder.buildTree(raw)
+                        _autoBatchState.update { it.copy(folderTree = roots) }
+                    }
+                }
+                val latest = _autoBatchState.value
+                val scopeLabel = latest.selectedFolder.orEmpty().ifBlank { "全部目录" }
+                appendBatchLog("开始扫描：目录=[$scopeLabel]，遍历=[${latest.traversalMode.label}]，排序=[${latest.sortBy.label}]")
+
+                val loras = loraApiClient.fetchLorasForAutoBatch(
+                    profile = profile,
+                    selectedFolder = latest.selectedFolder,
+                    traversalMode = latest.traversalMode,
+                    sortBy = latest.sortBy,
+                    folderRoots = roots
+                ).getOrElse { throw it }
+
+                val overrideStrength = latest.overrideStrengthText.trim().toFloatOrNull()
+                val newTasks = mutableListOf<AutoBatchTaskItem>()
+                var idx = 1
+                var classifiedCount = 0
+
+                for (lora in loras) {
+                    val p = lora.triggerWordProfile
+                    if (p != null && (p.hasAnyClassification || p.hasAnyPresets)) classifiedCount++
+                    val combos = TriggerComboRuleEngine.generateForLora(
+                        lora = lora,
+                        mode = latest.comboMode,
+                        includeMatchingAccessories = latest.includeAccessories,
+                        includeUnclassifiedFallback = latest.includeUnclassified
+                    )
+                    val allWords = TriggerComboRuleEngine.collectAllWords(lora)
+                    for (c in combos) {
+                        newTasks.add(
+                            AutoBatchTaskItem(
+                                uid = UUID.randomUUID().toString(),
+                                index = idx++,
+                                lora = lora,
+                                comboTitle = c.title,
+                                ruleSource = c.ruleSource,
+                                activeTriggerWords = c.activeWords,
+                                allTriggerWords = allWords,
+                                effectiveStrength = overrideStrength ?: lora.defaultStrength,
+                                effectiveClipStrength = if (overrideStrength != null) null else lora.defaultClipStrength
+                            )
+                        )
+                    }
+                }
+
+                _autoBatchState.update {
+                    it.copy(
+                        tasks = newTasks,
+                        isScanning = false,
+                        progressDone = 0,
+                        progressTotal = newTasks.size,
+                        progressSummary = "就绪：0 / ${newTasks.size}",
+                        queueStatsSummary = "共 ${loras.size} 个 LoRA（已分类 $classifiedCount 个）→ ${newTasks.size} 个任务"
+                    )
+                }
+                appendBatchLog("扫描完成：${loras.size} 个 LoRA 展开为 ${newTasks.size} 个生成任务")
+                emitToast("已生成 ${newTasks.size} 个批量任务")
+            } catch (e: Exception) {
+                _autoBatchState.update { it.copy(isScanning = false) }
+                appendBatchLog("扫描失败：${e.message}")
+                emitToast("扫描失败：${e.message}")
+            }
+        }
+    }
+
+    fun toggleBatchTaskEnabled(uid: String) {
+        _autoBatchState.update { st ->
+            st.copy(tasks = st.tasks.map { if (it.uid == uid) it.copy(isEnabled = !it.isEnabled) else it })
+        }
+    }
+
+    fun selectAllBatchTasks() {
+        _autoBatchState.update { st -> st.copy(tasks = st.tasks.map { it.copy(isEnabled = true) }) }
+    }
+
+    fun invertBatchTasks() {
+        _autoBatchState.update { st -> st.copy(tasks = st.tasks.map { it.copy(isEnabled = !it.isEnabled) }) }
+    }
+
+    fun resetBatchTaskStates() {
+        if (_autoBatchState.value.isRunning) return
+        _autoBatchState.update { st ->
+            st.copy(
+                tasks = st.tasks.map { it.copy(status = AutoBatchTaskStatus.PENDING, statusDetail = "") },
+                progressDone = 0,
+                progressTotal = st.tasks.size,
+                progressSummary = "已重置：0 / ${st.tasks.size}"
+            )
+        }
+    }
+
+    fun clearBatchLogs() {
+        _autoBatchState.update { it.copy(logs = emptyList()) }
+    }
+
+    fun togglePauseAutoBatch() {
+        if (!_autoBatchState.value.isRunning) return
+        val next = !_autoBatchState.value.isPaused
+        _autoBatchState.update { it.copy(isPaused = next) }
+        appendBatchLog(if (next) "已暂停（当前张生成完成后暂停）" else "已恢复批量执行")
+    }
+
+    fun stopAutoBatch() {
+        if (!_autoBatchState.value.isRunning) return
+        batchRunJob?.cancel()
+        currentBatchWaiter?.cancel()
+        activeProfile.value?.let { profile ->
+            viewModelScope.launch { apiClient.interruptGeneration(profile) }
+        }
+    }
+
+    fun startAutoBatch(
+        applyTriggersAndQueue: suspend (
+            activeWords: List<String>,
+            allWords: List<String>,
+            wordMeta: Map<String, TriggerWordItemMeta>?,
+            presets: List<TriggerWordPreset>?,
+            batchCount: Int
+        ) -> BatchQueueResult
+    ) {
+        val profile = activeProfile.value ?: run {
+            emitToast("请先配置 ComfyUI 服务器")
+            return
+        }
+        val st = _autoBatchState.value
+        if (st.isRunning) return
+
+        val pendingUids = st.tasks
+            .filter { it.isEnabled && it.status != AutoBatchTaskStatus.COMPLETED }
+            .map { it.uid }
+        if (pendingUids.isEmpty()) {
+            emitToast("没有待执行的任务（可点「重置状态」重跑）")
+            return
+        }
+
+        val batchCount = (st.batchCountText.trim().toIntOrNull() ?: 1).coerceIn(1, 50)
+        val cooldownMs = ((st.cooldownSecText.trim().toDoubleOrNull() ?: 1.0).coerceIn(0.2, 30.0) * 1000.0).toLong()
+        val selectedTargetNode = st.targetNodes.firstOrNull { it.registryKey == st.selectedNodeRegistryKey }
+        val targetList = if (selectedTargetNode != null) listOf(selectedTargetNode) else emptyList()
+
+        batchRunJob?.cancel()
+        batchRunJob = viewModelScope.launch {
+            _autoBatchState.update {
+                it.copy(
+                    isRunning = true,
+                    isPaused = false,
+                    progressDone = 0,
+                    progressTotal = pendingUids.size
+                )
+            }
+            appendBatchLog("=== 开始自动批量生产：共 ${pendingUids.size} 个任务，每组 $batchCount 张 ===")
+
+            var doneCount = 0
+            var failedCount = 0
+            try {
+                for (uid in pendingUids) {
+                    while (_autoBatchState.value.isPaused) {
+                        delay(250L)
+                    }
+                    val task = _autoBatchState.value.tasks.firstOrNull { it.uid == uid } ?: continue
+                    if (!task.isEnabled) {
+                        updateTaskRow(uid) { it.copy(status = AutoBatchTaskStatus.SKIPPED) }
+                        continue
+                    }
+
+                    updateTaskRow(uid) { it.copy(status = AutoBatchTaskStatus.RUNNING, statusDetail = "切换 LoRA...") }
+                    _autoBatchState.update {
+                        it.copy(
+                            progressDone = doneCount + failedCount,
+                            progressSummary = "执行中 #${task.index}: ${task.lora.modelName} [${task.comboTitle}]"
+                        )
+                    }
+
+                    try {
+                        val preQueueIds = if (_autoBatchState.value.autoRenameAndPreview) {
+                            apiClient.fetchRecentHistoryPromptIds(profile, maxItems = 8)
+                        } else null
+
+                        synchronized(batchCaptureLock) {
+                            batchCapturedPromptId = ""
+                            batchCapturedImages.clear()
+                        }
+
+                        // Step 1: Replace LoRA via ComfyUI-Lora-Manager API
+                        val loraSyntax = task.lora.buildLoraSyntax(task.effectiveStrength, task.effectiveClipStrength)
+                        appendBatchLog("[#${task.index}] 发送 LoRA: $loraSyntax | 组合: ${task.comboTitle}")
+                        loraApiClient.sendLoraToWorkflow(profile, loraSyntax, replaceMode = true, targetNodes = targetList)
+                            .getOrElse { throw it }
+
+                        delay(550L)
+
+                        // Step 2: Arm WS waiter BEFORE queuing prompt
+                        batchExpectedCompletions = batchCount
+                        batchObservedCompletions = 0
+                        batchObservedStart = false
+                        val waiter = CompletableDeferred<String>()
+                        currentBatchWaiter = waiter
+
+                        updateTaskRow(uid) { it.copy(statusDetail = "应用触发词并入队...") }
+                        val qRes = applyTriggersAndQueue(
+                            task.activeTriggerWords,
+                            task.allTriggerWords,
+                            task.lora.triggerWordProfile?.items,
+                            task.lora.triggerWordProfile?.presets,
+                            batchCount
+                        )
+                        if (!qRes.ok) {
+                            throw IllegalStateException(qRes.error.ifBlank { "入队失败" })
+                        }
+
+                        updateTaskRow(uid) {
+                            it.copy(
+                                statusDetail = if (qRes.updatedNodes > 0) "生成中 (${batchCount}张)" else "已入队(无切换节点)"
+                            )
+                        }
+
+                        // Step 3: Wait for completion via WS + /queue fallback
+                        val outcome = waitForBatchTaskFinish(profile, waiter)
+                        if (outcome == "COMPLETED") {
+                            if (_autoBatchState.value.autoRenameAndPreview) {
+                                val prefix = _autoBatchState.value.presetNamePrefix.trim().ifEmpty { "套装" }
+                                updateTaskRow(uid) { it.copy(statusDetail = "更新预设与预览图...") }
+                                runPostGenRenameAndPreview(profile, task, prefix, preQueueIds)
+                            } else {
+                                updateTaskRow(uid) { it.copy(statusDetail = "完成 (${batchCount}张)") }
+                            }
+                            updateTaskRow(uid) { it.copy(status = AutoBatchTaskStatus.COMPLETED) }
+                            doneCount++
+                            val latestTitle = _autoBatchState.value.tasks.firstOrNull { it.uid == uid }?.comboTitle ?: task.comboTitle
+                            appendBatchLog("[#${task.index}] 完成：${task.lora.modelName} [$latestTitle]")
+                        } else if (outcome == "INTERRUPTED") {
+                            updateTaskRow(uid) { it.copy(status = AutoBatchTaskStatus.FAILED, statusDetail = "任务被中断") }
+                            appendBatchLog("[#${task.index}] ComfyUI 任务被中断，停止队列")
+                            break
+                        } else {
+                            updateTaskRow(uid) { it.copy(status = AutoBatchTaskStatus.FAILED, statusDetail = outcome) }
+                            failedCount++
+                            appendBatchLog("[#${task.index}] 执行失败：$outcome")
+                        }
+                    } catch (ce: CancellationException) {
+                        updateTaskRow(uid) { it.copy(status = AutoBatchTaskStatus.PENDING, statusDetail = "已取消") }
+                        throw ce
+                    } catch (e: Exception) {
+                        updateTaskRow(uid) { it.copy(status = AutoBatchTaskStatus.FAILED, statusDetail = e.message ?: "出错") }
+                        failedCount++
+                        appendBatchLog("[#${task.index}] 出错：${e.message}")
+                    } finally {
+                        currentBatchWaiter = null
+                    }
+
+                    val finished = doneCount + failedCount
+                    _autoBatchState.update {
+                        it.copy(
+                            progressDone = finished,
+                            progressSummary = "已完成 $doneCount / 失败 $failedCount / 共 ${pendingUids.size}"
+                        )
+                    }
+                    if (finished < pendingUids.size) {
+                        delay(cooldownMs)
+                    }
+                }
+                appendBatchLog("=== 批量生产结束：成功 $doneCount，失败 $failedCount ===")
+                emitToast("批量生产完成：$doneCount 项" + if (failedCount > 0) "，失败 $failedCount 项" else "")
+            } catch (_: CancellationException) {
+                appendBatchLog("=== 批量任务已手动停止 ===")
+                emitToast("已停止批量生产")
+            } finally {
+                currentBatchWaiter = null
+                _autoBatchState.update { it.copy(isRunning = false, isPaused = false) }
+            }
+        }
+    }
+
+    private suspend fun waitForBatchTaskFinish(
+        profile: ServerProfile,
+        waiter: CompletableDeferred<String>
+    ): String {
+        val startMs = System.currentTimeMillis()
+        var emptyQueueConsecutive = 0
+        while (!waiter.isCompleted) {
+            val res = withTimeoutOrNull(3000L) { waiter.await() }
+            if (res != null) return res
+            if (System.currentTimeMillis() - startMs >= 3500L) {
+                val (running, pending) = apiClient.getQueueCounts(profile)
+                if (running == 0 && pending == 0) {
+                    emptyQueueConsecutive++
+                    if (emptyQueueConsecutive >= 2 || batchObservedStart) {
+                        waiter.complete("COMPLETED")
+                        return "COMPLETED"
+                    }
+                } else if (running > 0 || pending > 0) {
+                    batchObservedStart = true
+                    emptyQueueConsecutive = 0
+                }
+            }
+        }
+        return waiter.await()
+    }
+
+    private suspend fun runPostGenRenameAndPreview(
+        profile: ServerProfile,
+        task: AutoBatchTaskItem,
+        prefix: String,
+        preQueueHistoryIds: Set<String>?
+    ) {
+        try {
+            if (task.lora.filePath.isBlank()) {
+                appendBatchLog("[#${task.index}] 后处理跳过：未获取到 LoRA 文件路径")
+                return
+            }
+            var candidates: MutableList<GeneratedImageRef>
+            var promptIdSnap: String
+            synchronized(batchCaptureLock) {
+                promptIdSnap = batchCapturedPromptId
+                candidates = batchCapturedImages.toMutableList()
+            }
+            if (candidates.isEmpty() || candidates.none { it.type.equals("output", ignoreCase = true) }) {
+                delay(350L)
+                val fromHistory = apiClient.fetchPromptOutputImages(profile, promptIdSnap, preQueueHistoryIds)
+                candidates.addAll(fromHistory)
+            }
+
+            var uploadedPreviewUrl = ""
+            if (candidates.isNotEmpty()) {
+                val chosenImg = candidates.lastOrNull { it.type.equals("output", ignoreCase = true) } ?: candidates.last()
+                val viewUrl = apiClient.buildViewImageUrl(profile, chosenImg.filename, chosenImg.subfolder, chosenImg.type)
+                val bytes = apiClient.downloadBytes(profile, viewUrl).getOrElse { throw it }
+                if (bytes.isNotEmpty()) {
+                    uploadedPreviewUrl = loraApiClient.uploadTriggerWordPreviewBytes(profile, bytes, chosenImg.filename)
+                        .getOrElse { throw it }
+                }
+            } else {
+                appendBatchLog("[#${task.index}] 后处理提示：未捕获到本次生图输出，仅执行预设重命名")
+            }
+
+            val (twProfile, globalCats) = loraApiClient
+                .fetchTriggerWordProfile(profile, task.lora.filePath, task.lora.fileName)
+                .getOrElse { throw it }
+
+            fun normSet(words: List<String>): Set<String> = words
+                .map { it.trim().trimEnd(',').trim().lowercase() }
+                .filter { it.isNotEmpty() }
+                .toSet()
+
+            val targetSet = normSet(task.activeTriggerWords)
+            val presetsMutable = twProfile.presets.toMutableList()
+            val matchIndex = if (targetSet.isNotEmpty()) {
+                presetsMutable.indexOfFirst { normSet(it.words) == targetSet }
+            } else -1
+
+            val usedNames = presetsMutable.mapIndexedNotNull { idx, p ->
+                if (idx == matchIndex) null else p.name.trim().lowercase()
+            }.toSet()
+
+            var seq = 1
+            var nextName: String
+            while (true) {
+                nextName = "$prefix$seq"
+                if (nextName.lowercase() !in usedNames) break
+                seq++
+            }
+
+            if (matchIndex >= 0) {
+                val old = presetsMutable[matchIndex]
+                presetsMutable[matchIndex] = old.copy(
+                    name = nextName,
+                    previewUrl = uploadedPreviewUrl.ifBlank { old.previewUrl }
+                )
+            } else if (task.activeTriggerWords.isNotEmpty()) {
+                presetsMutable.add(
+                    TriggerWordPreset(
+                        id = "preset_${System.currentTimeMillis()}_$seq",
+                        name = nextName,
+                        words = task.activeTriggerWords.map { it.trim() }.filter { it.isNotEmpty() },
+                        previewUrl = uploadedPreviewUrl
+                    )
+                )
+            } else {
+                appendBatchLog("[#${task.index}] 后处理跳过：该任务无可用触发词")
+                updateTaskRow(task.uid) { it.copy(statusDetail = "完成(无触发词)") }
+                return
+            }
+
+            val saved = loraApiClient.saveTriggerWordProfile(
+                profile = profile,
+                filePath = task.lora.filePath,
+                twProfile = twProfile.copy(presets = presetsMutable),
+                globalCategories = globalCats
+            ).getOrElse { throw it }
+
+            updateTaskRow(task.uid) {
+                it.copy(
+                    lora = it.lora.copy(triggerWordProfile = saved),
+                    comboTitle = nextName,
+                    statusDetail = if (uploadedPreviewUrl.isBlank()) "已改名: $nextName" else "✓ $nextName+预览图"
+                )
+            }
+            appendBatchLog(
+                "[#${task.index}] 后处理完成：预设已改为「$nextName」" +
+                    if (uploadedPreviewUrl.isBlank()) "（无预览图）" else "并替换预览图"
+            )
+        } catch (e: Exception) {
+            appendBatchLog("[#${task.index}] 后处理脚本异常（不影响生图）：${e.message}")
+            updateTaskRow(task.uid) { it.copy(statusDetail = "生图完成(后处理失败)") }
+        }
+    }
+
+    private fun updateTaskRow(uid: String, transform: (AutoBatchTaskItem) -> AutoBatchTaskItem) {
+        _autoBatchState.update { st ->
+            st.copy(tasks = st.tasks.map { if (it.uid == uid) transform(it) else it })
+        }
+    }
+
+    private fun appendBatchLog(msg: String) {
+        val ts = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
+        val line = "[$ts] $msg"
+        _autoBatchState.update { st ->
+            val next = (st.logs + line).takeLast(120)
+            st.copy(logs = next)
+        }
+    }
+
+    private fun notifyBatchWsEvent(eventName: String, queueRemaining: Int = -1) {
+        val waiter = currentBatchWaiter ?: return
+        if (waiter.isCompleted) return
+        when (eventName) {
+            "STARTED" -> batchObservedStart = true
+            "ERROR" -> waiter.complete("ComfyUI 执行报错")
+            "INTERRUPTED" -> waiter.complete("INTERRUPTED")
+            "COMPLETED" -> {
+                batchObservedCompletions++
+                if (queueRemaining == 0 || batchObservedCompletions >= batchExpectedCompletions) {
+                    waiter.complete("COMPLETED")
+                }
+            }
+            "STATUS" -> {
+                if (queueRemaining == 0 && batchObservedStart) {
+                    waiter.complete("COMPLETED")
+                }
+            }
+        }
+    }
+
     // ---- Server & App Actions ----
 
     suspend fun testServer(profile: ServerProfile): ConnectionTestResult {
@@ -793,6 +1370,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun onWorkspaceWsMessage(type: String, payloadJson: String) {
         runCatching {
             val data = wsJson.parseToJsonElement(payloadJson) as? JsonObject ?: JsonObject(emptyMap())
+            val promptId = (data["prompt_id"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+            if (promptId.isNotBlank()) {
+                synchronized(batchCaptureLock) { batchCapturedPromptId = promptId }
+            }
             when (type) {
                 "status" -> {
                     val rem = ((data["status"] as? JsonObject)?.get("exec_info") as? JsonObject)
@@ -806,11 +1387,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 totalSteps = if (rem == 0) 0 else it.totalSteps
                             )
                         }
+                        if (rem > 0) notifyBatchWsEvent("STARTED", rem)
+                        else notifyBatchWsEvent("STATUS", 0)
                     }
                 }
                 "execution_start" -> {
                     _webViewLiveProgress.update {
                         it.copy(isGenerating = true, currentStep = 0, totalSteps = 0)
+                    }
+                    notifyBatchWsEvent("STARTED")
+                }
+                "executed" -> {
+                    val outObj = data["output"] as? JsonObject
+                    if (outObj != null) {
+                        val captured = mutableListOf<GeneratedImageRef>()
+                        listOfNotNull(outObj["images"] as? JsonArray, outObj["gifs"] as? JsonArray).forEach { arr ->
+                            arr.forEach { el ->
+                                val im = el as? JsonObject ?: return@forEach
+                                val fn = (im["filename"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+                                if (fn.isNotBlank()) {
+                                    val sub = (im["subfolder"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+                                    val tp = (im["type"] as? JsonPrimitive)?.contentOrNull ?: "output"
+                                    captured.add(GeneratedImageRef(fn, sub, tp))
+                                }
+                            }
+                        }
+                        if (captured.isNotEmpty()) {
+                            synchronized(batchCaptureLock) { batchCapturedImages.addAll(captured) }
+                        }
                     }
                 }
                 "executing" -> {
@@ -819,6 +1423,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         _webViewLiveProgress.update {
                             it.copy(isGenerating = false, currentStep = 0, totalSteps = 0, currentNodeTitle = null)
                         }
+                        notifyBatchWsEvent("COMPLETED")
                     } else {
                         _webViewLiveProgress.update {
                             it.copy(isGenerating = true, currentNodeTitle = "节点 #$nodeId")
@@ -832,10 +1437,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         it.copy(isGenerating = true, currentStep = value, totalSteps = max)
                     }
                 }
-                "execution_success", "execution_interrupted", "execution_error" -> {
+                "execution_success" -> {
                     _webViewLiveProgress.update {
                         it.copy(isGenerating = false, currentStep = 0, totalSteps = 0, currentNodeTitle = null)
                     }
+                    notifyBatchWsEvent("COMPLETED")
+                }
+                "execution_interrupted" -> {
+                    _webViewLiveProgress.update {
+                        it.copy(isGenerating = false, currentStep = 0, totalSteps = 0, currentNodeTitle = null)
+                    }
+                    notifyBatchWsEvent("INTERRUPTED")
+                }
+                "execution_error" -> {
+                    _webViewLiveProgress.update {
+                        it.copy(isGenerating = false, currentStep = 0, totalSteps = 0, currentNodeTitle = null)
+                    }
+                    notifyBatchWsEvent("ERROR")
                 }
             }
         }

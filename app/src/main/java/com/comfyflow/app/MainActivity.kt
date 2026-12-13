@@ -45,6 +45,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CloseFullscreen
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -89,6 +90,7 @@ import com.comfyflow.app.data.ThemeMode
 import com.comfyflow.app.ui.MainViewModel
 import com.comfyflow.app.ui.components.AppLibraryBottomSheet
 import com.comfyflow.app.ui.components.LoraBridgeChatBubble
+import com.comfyflow.app.ui.screens.AutoBatchScreen
 import com.comfyflow.app.ui.screens.GalleryScreen
 import com.comfyflow.app.ui.screens.NativeLoraManagerScreen
 import com.comfyflow.app.ui.screens.OnboardingScreen
@@ -227,6 +229,7 @@ class MainActivity : ComponentActivity() {
             val galleryLoading by viewModel.galleryLoading.collectAsState()
             val galleryError by viewModel.galleryError.collectAsState()
             val loraState by viewModel.loraState.collectAsState()
+            val autoBatchState by viewModel.autoBatchState.collectAsState()
             val bridgeBanner by viewModel.bridgeBanner.collectAsState()
             val imageLoader by viewModel.coilImageLoader.collectAsState()
             val workspaceWebState by webController.workspaceState.collectAsState()
@@ -282,6 +285,10 @@ class MainActivity : ComponentActivity() {
                     webController.triggerLoraRegistryRefresh()
                     delay(350L)
                     viewModel.refreshLoraRegistry()
+                } else if (activeTab == AppTab.AUTO_BATCH) {
+                    webController.triggerLoraRegistryRefresh()
+                    delay(300L)
+                    viewModel.refreshAutoBatchFoldersAndNodes(onlyIfEmpty = true)
                 }
             }
 
@@ -434,6 +441,44 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
 
+                            // Native Jetpack Compose Auto Batch Generation tab
+                            if (activeTab == AppTab.AUTO_BATCH) {
+                                AutoBatchScreen(
+                                    state = autoBatchState,
+                                    onUpdateConfig = { viewModel.updateAutoBatchConfig(it) },
+                                    onRefreshFoldersAndNodes = {
+                                        webController.triggerLoraRegistryRefresh()
+                                        scope.launch {
+                                            delay(250L)
+                                            viewModel.refreshAutoBatchFoldersAndNodes(onlyIfEmpty = false)
+                                        }
+                                    },
+                                    onToggleFolderExpanded = { viewModel.toggleAutoBatchFolderExpanded(it) },
+                                    onExpandAllFolders = { viewModel.expandAllAutoBatchFolders() },
+                                    onCollapseAllFolders = { viewModel.collapseAllAutoBatchFolders() },
+                                    onScanQueue = { viewModel.scanAutoBatchQueue() },
+                                    onStartBatch = {
+                                        viewModel.startAutoBatch { activeWords, allWords, wordMeta, presets, batchCount ->
+                                            webController.applyTriggersAndQueue(
+                                                activeWords = activeWords,
+                                                allWords = allWords,
+                                                wordMeta = wordMeta,
+                                                presets = presets,
+                                                batchCount = batchCount
+                                            )
+                                        }
+                                    },
+                                    onTogglePause = { viewModel.togglePauseAutoBatch() },
+                                    onStopBatch = { viewModel.stopAutoBatch() },
+                                    onToggleTaskEnabled = { viewModel.toggleBatchTaskEnabled(it) },
+                                    onSelectAllTasks = { viewModel.selectAllBatchTasks() },
+                                    onInvertTasks = { viewModel.invertBatchTasks() },
+                                    onResetTaskStates = { viewModel.resetBatchTaskStates() },
+                                    onClearLogs = { viewModel.clearBatchLogs() },
+                                    onJumpToWorkspace = { viewModel.selectTab(AppTab.WORKSPACE) }
+                                )
+                            }
+
                             // Native Remote-Only Gallery tab (ComfyUI History / SMB / FTP — Zero Phone Cache!)
                             if (activeTab == AppTab.GALLERY) {
                                 GalleryScreen(
@@ -531,11 +576,12 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
-                        // Modern Bottom Navigation Bar (应用 / LoRA / 画廊 / 设置)
+                        // Modern Bottom Navigation Bar (应用 / LoRA / 批量 / 画廊 / 设置)
                         AnimatedVisibility(visible = !isFullscreen) {
                             ModernBottomBar(
                                 activeTab = activeTab,
                                 isGenerating = generationState.isGenerating,
+                                isBatchRunning = autoBatchState.isRunning,
                                 connectionStatus = generationState.connectionStatus,
                                 onSelectTab = { viewModel.selectTab(it) }
                             )
@@ -835,6 +881,7 @@ private fun WebViewOverlayFeedback(
 private fun ModernBottomBar(
     activeTab: AppTab,
     isGenerating: Boolean,
+    isBatchRunning: Boolean,
     connectionStatus: ConnectionStatus,
     onSelectTab: (AppTab) -> Unit
 ) {
@@ -842,6 +889,7 @@ private fun ModernBottomBar(
     val items: List<Pair<AppTab, ImageVector>> = listOf(
         AppTab.WORKSPACE to Icons.Rounded.Apps,
         AppTab.LORA_MANAGER to Icons.Rounded.Style,
+        AppTab.AUTO_BATCH to Icons.Rounded.Bolt,
         AppTab.GALLERY to Icons.Rounded.PhotoLibrary,
         AppTab.SETTINGS to Icons.Rounded.Settings
     )
@@ -882,7 +930,7 @@ private fun ModernBottomBar(
                                     if (selected) colors.accentPrimary.copy(alpha = 0.16f)
                                     else Color.Transparent
                                 )
-                                .padding(horizontal = 16.dp, vertical = 4.dp)
+                                .padding(horizontal = 12.dp, vertical = 4.dp)
                         ) {
                             Icon(
                                 imageVector = icon,
@@ -891,10 +939,10 @@ private fun ModernBottomBar(
                                 modifier = Modifier.size(22.dp)
                             )
                         }
-                        if (tab == AppTab.WORKSPACE && isGenerating) {
+                        if ((tab == AppTab.WORKSPACE && isGenerating) || (tab == AppTab.AUTO_BATCH && isBatchRunning)) {
                             Box(
                                 modifier = Modifier
-                                    .padding(top = 2.dp, end = 6.dp)
+                                    .padding(top = 2.dp, end = 4.dp)
                                     .size(8.dp)
                                     .clip(CircleShape)
                                     .background(colors.accentCyan)

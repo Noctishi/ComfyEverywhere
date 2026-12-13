@@ -1,0 +1,104 @@
+<UserControl x:Class="ComfyEverywhere.Views.OnboardingView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{DynamicResource BgDeepBrush}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <Grid HorizontalAlignment="Center" VerticalAlignment="Center" Margin="32,40">
+            <Border Width="540" Background="{DynamicResource BgSurfaceBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1"
+                    CornerRadius="18" Padding="32">
+                <StackPanel>
+                    <!-- Brand Header -->
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,22">
+                        <Border Width="58" Height="58" CornerRadius="14" ClipToBounds="True"
+                                BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
+                            <Image Source="pack://application:,,,/Assets/icon.png" Stretch="UniformToFill" />
+                        </Border>
+                        <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="ComfyEverywhere" FontSize="24" FontWeight="Bold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <TextBlock Text="现代化的 ComfyUI Windows 桌面工作台" FontSize="13" Margin="0,3,0,0"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- Feature pills -->
+                    <WrapPanel Margin="0,0,0,22">
+                        <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="12" Padding="10,4" Margin="0,0,8,6">
+                            <TextBlock Text="原生应用模式 + 自动跳输出" FontSize="11.5" Foreground="{DynamicResource AccentPrimaryBrush}" FontWeight="SemiBold" />
+                        </Border>
+                        <Border Background="{DynamicResource BgElevatedBrush}" CornerRadius="12" Padding="10,4" Margin="0,0,8,6">
+                            <TextBlock Text="双栏原生 LoRA 管理器" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </Border>
+                        <Border Background="{DynamicResource BgElevatedBrush}" CornerRadius="12" Padding="10,4" Margin="0,0,8,6">
+                            <TextBlock Text="零缓存 SMB / FTP 画廊" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </Border>
+                    </WrapPanel>
+
+                    <TextBlock Text="服务器名称" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6" />
+                    <TextBox x:Name="NameBox" Text="主力电脑 ComfyUI" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,0,14" />
+
+                    <TextBlock Text="ComfyUI 服务地址（支持本机、局域网或公网 FRP / HTTPS）" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6" />
+                    <TextBox x:Name="UrlBox" Text="http://127.0.0.1:8188" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,0,14" />
+
+                    <Grid Margin="0,0,0,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="160" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                            <TextBlock Text="认证方式" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6" />
+                            <ComboBox x:Name="AuthCombo" Style="{StaticResource ModernComboBoxStyle}" SelectionChanged="AuthCombo_SelectionChanged">
+                                <ComboBoxItem Content="无需认证" Tag="None" IsSelected="True" />
+                                <ComboBoxItem Content="Basic 账号密码" Tag="Basic" />
+                                <ComboBoxItem Content="Bearer Token" Tag="Bearer" />
+                            </ComboBox>
+                        </StackPanel>
+                        <CheckBox x:Name="SslCheck" Grid.Column="1" Content="信任自签名 HTTPS 证书"
+                                  Style="{StaticResource ToggleSwitchStyle}" VerticalAlignment="Bottom" Margin="8,0,0,6" />
+                    </Grid>
+
+                    <!-- Basic Auth fields -->
+                    <Grid x:Name="BasicAuthPanel" Visibility="Collapsed" Margin="0,0,0,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                            <TextBlock Text="用户名" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,5" />
+                            <TextBox x:Name="UserBox" Style="{StaticResource ModernTextBoxStyle}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                            <TextBlock Text="密码" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,5" />
+                            <PasswordBox x:Name="PassBox" Style="{StaticResource ModernPasswordBoxStyle}" />
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Bearer Token field -->
+                    <StackPanel x:Name="BearerPanel" Visibility="Collapsed" Margin="0,0,0,14">
+                        <TextBlock Text="Bearer Token" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,5" />
+                        <TextBox x:Name="TokenBox" Style="{StaticResource ModernTextBoxStyle}" />
+                    </StackPanel>
+
+                    <!-- Test Status Banner -->
+                    <Border x:Name="StatusBanner" Visibility="Collapsed" CornerRadius="10" Padding="12,10" Margin="0,2,0,16"
+                            Background="{DynamicResource BgElevatedBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
+                        <TextBlock x:Name="StatusText" TextWrapping="Wrap" FontSize="12.5" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    </Border>
+
+                    <!-- Actions -->
+                    <Grid Margin="0,6,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="TestBtn" Grid.Column="0" Content="测试连接" Style="{StaticResource SecondaryButtonStyle}"
+                                MinWidth="110" Margin="0,0,12,0" Click="TestBtn_Click" />
+                        <Button x:Name="SaveBtn" Grid.Column="1" Content="连接并进入工作台" Style="{StaticResource PrimaryButtonStyle}"
+                                Click="SaveBtn_Click" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

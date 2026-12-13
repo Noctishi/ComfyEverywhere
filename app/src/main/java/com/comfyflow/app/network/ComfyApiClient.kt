@@ -9,6 +9,7 @@ import com.comfyflow.app.data.ConnectionTestResult
 import com.comfyflow.app.data.GalleryItem
 import com.comfyflow.app.data.GallerySourceConfig
 import com.comfyflow.app.data.GallerySourceType
+import com.comfyflow.app.data.GeneratedImageRef
 import com.comfyflow.app.data.ServerProfile
 import com.comfyflow.app.data.WorkflowEntry
 import kotlinx.coroutines.Dispatchers
@@ -313,6 +314,92 @@ class ComfyApiClient {
             val req = Request.Builder().url("$baseUrl/queue").post(body).build()
             client.newCall(req).execute().use { it.isSuccessful }
         }.getOrDefault(false)
+    }
+
+    suspend fun getQueueCounts(profile: ServerProfile): Pair<Int, Int> = withContext(Dispatchers.IO) {
+        val baseUrl = profile.baseUrl.trimEnd('/')
+        val client = buildOkHttpClient(profile, timeoutSeconds = 6L)
+        runCatching {
+            val req = Request.Builder().url("$baseUrl/queue").get().build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use -1 to -1
+                val root = json.parseToJsonElement(resp.body?.string().orEmpty()) as? JsonObject
+                    ?: return@use -1 to -1
+                val running = (root["queue_running"] as? JsonArray)?.size ?: 0
+                val pending = (root["queue_pending"] as? JsonArray)?.size ?: 0
+                running to pending
+            }
+        }.getOrDefault(-1 to -1)
+    }
+
+    suspend fun fetchRecentHistoryPromptIds(profile: ServerProfile, maxItems: Int = 10): Set<String> = withContext(Dispatchers.IO) {
+        val baseUrl = profile.baseUrl.trimEnd('/')
+        val client = buildOkHttpClient(profile, timeoutSeconds = 8L)
+        runCatching {
+            val req = Request.Builder().url("$baseUrl/history?max_items=$maxItems").get().build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use emptySet()
+                val root = json.parseToJsonElement(resp.body?.string().orEmpty()) as? JsonObject
+                    ?: return@use emptySet()
+                root.keys.toSet()
+            }
+        }.getOrDefault(emptySet())
+    }
+
+    suspend fun fetchPromptOutputImages(
+        profile: ServerProfile,
+        promptId: String?,
+        ignorePromptIds: Set<String>? = null
+    ): List<GeneratedImageRef> = withContext(Dispatchers.IO) {
+        val baseUrl = profile.baseUrl.trimEnd('/')
+        val client = buildOkHttpClient(profile, timeoutSeconds = 10L)
+        val images = mutableListOf<GeneratedImageRef>()
+        runCatching {
+            val url = if (!promptId.isNullOrBlank()) {
+                "$baseUrl/history/${URLEncoder.encode(promptId, "UTF-8")}"
+            } else {
+                "$baseUrl/history?max_items=6"
+            }
+            val req = Request.Builder().url(url).get().build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use
+                val root = json.parseToJsonElement(resp.body?.string().orEmpty()) as? JsonObject ?: return@use
+                val entries = root.entries.toList()
+                if (entries.isEmpty()) return@use
+
+                val chosen = (if (!promptId.isNullOrBlank()) {
+                    entries.firstOrNull { it.key.equals(promptId, ignoreCase = true) }
+                } else null)
+                    ?: entries.lastOrNull { ignorePromptIds == null || !ignorePromptIds.contains(it.key) }
+                    ?: return@use
+
+                val entryObj = chosen.value as? JsonObject ?: return@use
+                val outputs = entryObj["outputs"] as? JsonObject ?: return@use
+                for ((_, nodeOutEl) in outputs) {
+                    val nodeOut = nodeOutEl as? JsonObject ?: continue
+                    listOfNotNull(nodeOut["images"] as? JsonArray, nodeOut["gifs"] as? JsonArray).forEach { arr ->
+                        arr.forEach { el ->
+                            val imgObj = el as? JsonObject ?: return@forEach
+                            val fn = imgObj["filename"].asStringOrNull() ?: return@forEach
+                            val sub = imgObj["subfolder"].asStringOrNull().orEmpty()
+                            val tp = imgObj["type"].asStringOrNull() ?: "output"
+                            images.add(GeneratedImageRef(fn, sub, tp))
+                        }
+                    }
+                }
+            }
+        }
+        images
+    }
+
+    fun buildViewImageUrl(profile: ServerProfile, filename: String, subfolder: String, type: String): String {
+        val baseUrl = profile.baseUrl.trimEnd('/')
+        return Uri.parse("$baseUrl/view").buildUpon()
+            .appendQueryParameter("filename", filename)
+            .appendQueryParameter("subfolder", subfolder)
+            .appendQueryParameter("type", type.ifBlank { "output" })
+            .build()
+            .toString()
     }
 
     suspend fun fetchNodeObjectInfo(profile: ServerProfile, classType: String): Result<JsonObject> = withContext(Dispatchers.IO) {

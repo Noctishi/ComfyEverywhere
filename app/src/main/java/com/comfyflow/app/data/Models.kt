@@ -264,6 +264,7 @@ data class LoraBridgeEvent(
 enum class AppTab(val label: String) {
     WORKSPACE("应用"),
     LORA_MANAGER("LoRA"),
+    AUTO_BATCH("批量"),
     GALLERY("画廊"),
     SETTINGS("设置")
 }
@@ -305,7 +306,8 @@ data class LoraModelItem(
     val trainedWords: List<String>,
     val tags: List<String>,
     val notes: String,
-    val category: LoraCategory
+    val category: LoraCategory,
+    val triggerWordProfile: TriggerWordProfile? = null
 ) {
     fun buildLoraSyntax(strength: Float, clipStrength: Float? = null): String {
         val cleanName = if (folder.isNotBlank()) "$folder/$fileName" else fileName

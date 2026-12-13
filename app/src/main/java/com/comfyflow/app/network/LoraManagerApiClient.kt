@@ -1,12 +1,18 @@
 package com.comfyflow.app.network
 
 import android.net.Uri
+import com.comfyflow.app.data.AutoBatchSortOption
+import com.comfyflow.app.data.AutoBatchTraversalMode
 import com.comfyflow.app.data.BaseModelFilterOption
+import com.comfyflow.app.data.FolderTreeNode
 import com.comfyflow.app.data.LoraCategory
 import com.comfyflow.app.data.LoraModelItem
 import com.comfyflow.app.data.LoraPageResult
 import com.comfyflow.app.data.LoraSortOption
 import com.comfyflow.app.data.ServerProfile
+import com.comfyflow.app.data.TriggerWordItemMeta
+import com.comfyflow.app.data.TriggerWordPreset
+import com.comfyflow.app.data.TriggerWordProfile
 import com.comfyflow.app.data.WorkflowTargetNode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -26,6 +32,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.net.URLEncoder
@@ -108,6 +115,235 @@ class LoraManagerApiClient(
                         hasMore = currentPage < totalPages
                     )
                 )
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun fetchAllLorasByRawSort(
+        profile: ServerProfile,
+        folder: String?,
+        recursive: Boolean,
+        sortByApiValue: String
+    ): Result<List<LoraModelItem>> = withContext(Dispatchers.IO) {
+        val baseUrl = profile.baseUrl.trimEnd('/')
+        val client = comfyApiClient.buildOkHttpClient(profile, timeoutSeconds = 25L)
+        val all = mutableListOf<LoraModelItem>()
+        var page = 1
+        val pageSize = 100
+        try {
+            while (true) {
+                val uriBuilder = Uri.parse("$baseUrl/api/lm/loras/list").buildUpon()
+                    .appendQueryParameter("page", page.toString())
+                    .appendQueryParameter("page_size", pageSize.toString())
+                    .appendQueryParameter("sort_by", sortByApiValue.ifBlank { "name:asc" })
+                if (!folder.isNullOrBlank()) {
+                    uriBuilder.appendQueryParameter("folder", folder)
+                    uriBuilder.appendQueryParameter("recursive", if (recursive) "true" else "false")
+                } else if (!recursive) {
+                    uriBuilder.appendQueryParameter("folder", "")
+                    uriBuilder.appendQueryParameter("recursive", "false")
+                }
+
+                val req = Request.Builder().url(uriBuilder.build().toString()).get().build()
+                var totalPages = 1
+                var countThisPage = 0
+                client.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        return@withContext Result.failure(IllegalStateException("读取 LoRA 列表失败 (HTTP ${resp.code})"))
+                    }
+                    val root = json.parseToJsonElement(resp.body?.string().orEmpty()).jsonObject
+                    val arr = root["items"] as? JsonArray ?: JsonArray(emptyList())
+                    totalPages = (root["total_pages"]?.jsonPrimitive?.intOrNull ?: 1).coerceAtLeast(1)
+                    arr.forEach { el ->
+                        val obj = el as? JsonObject ?: return@forEach
+                        all.add(parseModelItem(baseUrl, LoraCategory.LORAS, obj, all.size))
+                        countThisPage++
+                    }
+                }
+                if (page >= totalPages || countThisPage == 0) break
+                page++
+            }
+            Result.success(all)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun fetchLorasForAutoBatch(
+        profile: ServerProfile,
+        selectedFolder: String?,
+        traversalMode: AutoBatchTraversalMode,
+        sortBy: AutoBatchSortOption,
+        folderRoots: List<FolderTreeNode>
+    ): Result<List<LoraModelItem>> {
+        val sortApi = sortBy.apiValue
+        val cleanFolder = selectedFolder.orEmpty().replace('\\', '/').trim('/')
+
+        if (traversalMode == AutoBatchTraversalMode.CURRENT_FOLDER_ONLY) {
+            return fetchAllLorasByRawSort(profile, cleanFolder, recursive = false, sortApi)
+        }
+        if (traversalMode == AutoBatchTraversalMode.FLAT_RECURSIVE) {
+            return fetchAllLorasByRawSort(profile, cleanFolder.ifEmpty { null }, recursive = true, sortApi)
+        }
+
+        val orderedFolders = mutableListOf<String>()
+        if (cleanFolder.isEmpty()) {
+            orderedFolders.add("")
+            fun walkAll(node: FolderTreeNode) {
+                orderedFolders.add(node.fullPath)
+                node.children.forEach { walkAll(it) }
+            }
+            folderRoots.forEach { walkAll(it) }
+        } else {
+            fun findNode(nodes: List<FolderTreeNode>): FolderTreeNode? {
+                for (n in nodes) {
+                    if (n.fullPath.equals(cleanFolder, ignoreCase = true)) return n
+                    findNode(n.children)?.let { return it }
+                }
+                return null
+            }
+            val startNode = findNode(folderRoots)
+            if (startNode != null) {
+                fun walkSub(node: FolderTreeNode) {
+                    orderedFolders.add(node.fullPath)
+                    node.children.forEach { walkSub(it) }
+                }
+                walkSub(startNode)
+            } else {
+                orderedFolders.add(cleanFolder)
+            }
+        }
+
+        val result = mutableListOf<LoraModelItem>()
+        val seenIds = linkedSetOf<String>()
+        for (folderPath in orderedFolders) {
+            val pageRes = fetchAllLorasByRawSort(profile, folderPath, recursive = false, sortApi)
+            val list = pageRes.getOrElse { return Result.failure(it) }
+            for (item in list) {
+                val key = item.filePath.ifBlank { item.id }.lowercase()
+                if (seenIds.add(key)) result.add(item)
+            }
+        }
+        return Result.success(result)
+    }
+
+    suspend fun uploadTriggerWordPreviewBytes(
+        profile: ServerProfile,
+        imageBytes: ByteArray,
+        filename: String
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val baseUrl = profile.baseUrl.trimEnd('/')
+        val client = comfyApiClient.buildOkHttpClient(profile, timeoutSeconds = 30L)
+        try {
+            val safeName = filename.ifBlank { "preview.png" }
+            val mime = when {
+                safeName.endsWith(".jpg", true) || safeName.endsWith(".jpeg", true) -> "image/jpeg"
+                safeName.endsWith(".webp", true) -> "image/webp"
+                else -> "image/png"
+            }
+            val multipart = MultipartBody.Builder()
+                .setType(MultipartBody.FORM)
+                .addFormDataPart("file", safeName, imageBytes.toRequestBody(mime.toMediaType()))
+                .build()
+            val req = Request.Builder()
+                .url("$baseUrl/api/lm/loras/trigger-word-preview")
+                .post(multipart)
+                .build()
+            client.newCall(req).execute().use { resp ->
+                val body = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) {
+                    return@withContext Result.failure(IllegalStateException("上传预览图失败 (HTTP ${resp.code})"))
+                }
+                val root = json.parseToJsonElement(body).jsonObject
+                val ok = root["success"]?.jsonPrimitive?.booleanOrNull == true
+                val previewUrl = root["preview_url"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                if (ok && previewUrl.isNotBlank()) Result.success(previewUrl)
+                else Result.failure(IllegalStateException(root["error"]?.jsonPrimitive?.contentOrNull ?: "上传预览图失败"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun fetchTriggerWordProfile(
+        profile: ServerProfile,
+        filePath: String,
+        fileName: String = ""
+    ): Result<Pair<TriggerWordProfile, List<String>>> = withContext(Dispatchers.IO) {
+        val baseUrl = profile.baseUrl.trimEnd('/')
+        val client = comfyApiClient.buildOkHttpClient(profile, timeoutSeconds = 15L)
+        try {
+            val url = Uri.parse("$baseUrl/api/lm/loras/trigger-word-profile").buildUpon()
+                .appendQueryParameter("file_path", filePath)
+                .appendQueryParameter("file_name", fileName)
+                .build().toString()
+            val req = Request.Builder().url(url).get().build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@withContext Result.failure(IllegalStateException("HTTP ${resp.code}"))
+                val root = json.parseToJsonElement(resp.body?.string().orEmpty()).jsonObject
+                val twProfile = (root["profile"] as? JsonObject)?.let { parseTriggerWordProfile(it) } ?: TriggerWordProfile()
+                val cats = (root["global_categories"] as? JsonArray)
+                    ?.mapNotNull { it.jsonPrimitive.contentOrNull?.takeIf { s -> s.isNotBlank() } }
+                    .orEmpty()
+                Result.success(twProfile to cats)
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun saveTriggerWordProfile(
+        profile: ServerProfile,
+        filePath: String,
+        twProfile: TriggerWordProfile,
+        globalCategories: List<String>? = null
+    ): Result<TriggerWordProfile> = withContext(Dispatchers.IO) {
+        val baseUrl = profile.baseUrl.trimEnd('/')
+        val client = comfyApiClient.buildOkHttpClient(profile, timeoutSeconds = 15L)
+        try {
+            val payload = buildJsonObject {
+                put("file_path", filePath)
+                put("items", buildJsonObject {
+                    twProfile.items.forEach { (w, m) ->
+                        put(w, buildJsonObject {
+                            put("category", m.category)
+                            put("code", m.code)
+                            put("color", m.color)
+                            if (m.note.isNotBlank()) put("note", m.note)
+                            if (m.previewUrl.isNotBlank()) put("preview_url", m.previewUrl)
+                        })
+                    }
+                })
+                put("presets", buildJsonArray {
+                    twProfile.presets.forEachIndexed { idx, p ->
+                        add(buildJsonObject {
+                            put("id", p.id.ifBlank { "preset_${System.currentTimeMillis()}_$idx" })
+                            put("name", p.name)
+                            put("words", buildJsonArray { p.words.forEach { add(JsonPrimitive(it)) } })
+                            if (p.previewUrl.isNotBlank()) put("preview_url", p.previewUrl)
+                            if (p.note.isNotBlank()) put("note", p.note)
+                        })
+                    }
+                })
+                if (!globalCategories.isNullOrEmpty()) {
+                    put("global_categories", buildJsonArray { globalCategories.forEach { add(JsonPrimitive(it)) } })
+                }
+            }.toString()
+
+            val req = Request.Builder()
+                .url("$baseUrl/api/lm/loras/trigger-word-profile")
+                .post(payload.toRequestBody(jsonMediaType))
+                .build()
+            client.newCall(req).execute().use { resp ->
+                val body = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) {
+                    return@withContext Result.failure(IllegalStateException("保存预设失败 (HTTP ${resp.code})"))
+                }
+                val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
+                val saved = (root?.get("profile") as? JsonObject)?.let { parseTriggerWordProfile(it) } ?: twProfile
+                Result.success(saved)
             }
         } catch (e: Exception) {
             Result.failure(e)
@@ -476,6 +712,8 @@ class LoraManagerApiClient(
             if (raw.isNotBlank()) trainedWords.add(raw)
         }
 
+        val twProfile = (obj["trigger_word_profile"] as? JsonObject)?.let { parseTriggerWordProfile(it) }
+
         return LoraModelItem(
             id = filePath.ifBlank { "${category.apiPrefix}_${fileName}_$fallbackIndex" },
             modelName = modelName,
@@ -493,7 +731,39 @@ class LoraManagerApiClient(
             trainedWords = trainedWords.distinct(),
             tags = tags,
             notes = notes,
-            category = category
+            category = category,
+            triggerWordProfile = twProfile
         )
+    }
+
+    private fun parseTriggerWordProfile(obj: JsonObject): TriggerWordProfile {
+        val itemsMap = linkedMapOf<String, TriggerWordItemMeta>()
+        (obj["items"] as? JsonObject)?.forEach { (word, el) ->
+            val info = el as? JsonObject ?: return@forEach
+            val cat = info["category"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            val code = info["code"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            val color = info["color"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            val note = info["note"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            val previewUrl = info["preview_url"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            if (cat.isNotEmpty() || code.isNotEmpty() || note.isNotEmpty() || previewUrl.isNotEmpty()) {
+                itemsMap[word.trim()] = TriggerWordItemMeta(cat, code, color, note, previewUrl)
+            }
+        }
+
+        val presetsList = mutableListOf<TriggerWordPreset>()
+        (obj["presets"] as? JsonArray)?.forEachIndexed { idx, el ->
+            val p = el as? JsonObject ?: return@forEachIndexed
+            val id = p["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: "preset_${idx + 1}"
+            val name = p["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: "预设 ${idx + 1}"
+            val previewUrl = p["preview_url"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            val note = p["note"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            val words = (p["words"] as? JsonArray)
+                ?.mapNotNull { it.jsonPrimitive.contentOrNull?.trim()?.takeIf { s -> s.isNotEmpty() } }
+                .orEmpty()
+            if (words.isNotEmpty()) {
+                presetsList.add(TriggerWordPreset(id, name, words, previewUrl, note))
+            }
+        }
+        return TriggerWordProfile(items = itemsMap, presets = presetsList)
     }
 }

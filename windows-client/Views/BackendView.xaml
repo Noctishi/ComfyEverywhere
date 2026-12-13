@@ -1,0 +1,630 @@
+<UserControl x:Class="ComfyEverywhere.Views.BackendView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{DynamicResource BgDeepBrush}">
+    <UserControl.Resources>
+        <Style x:Key="CardBorderStyle" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource BgSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="14" />
+            <Setter Property="Padding" Value="20,16" />
+            <Setter Property="Margin" Value="0,0,0,14" />
+        </Style>
+
+        <Style x:Key="SubTabBtnStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Padding" Value="16,7" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="9" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BgCardHoverBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SubTabBtnActiveStyle" TargetType="Button" BasedOn="{StaticResource SubTabBtnStyle}">
+            <Setter Property="Background" Value="{DynamicResource BgElevatedBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+
+        <Style x:Key="IconMiniBtnStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="7,4" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BgCardHoverBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Top Header (Comfy Desktop inspired) -->
+        <Border Grid.Row="0" Background="{DynamicResource BgDeepBrush}" Padding="32,24,32,14">
+            <Grid MaxWidth="1040">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <!-- Row 0: Title + Status Badge + Primary Controls -->
+                <Grid Grid.Row="0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="ComfyUI" FontSize="26" FontWeight="Bold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                            <Border x:Name="StatusPillBorder" Margin="14,2,0,0" CornerRadius="12" Padding="10,4"
+                                    Background="{DynamicResource BgElevatedBrush}" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Ellipse x:Name="StatusDot" Width="7" Height="7" Fill="{DynamicResource TextMutedBrush}"
+                                             Margin="0,0,6,0" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="StatusPillText" Text="已停止" FontSize="12" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                        <TextBlock x:Name="SubtitleText" Text="本地后端 · 未检测" FontSize="12.5"
+                                   Foreground="{DynamicResource TextMutedBrush}" Margin="0,4,0,0" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="StartStopBtn" Content="▶ 启动后端" Style="{StaticResource PrimaryButtonStyle}"
+                                Padding="18,9" Margin="0,0,8,0" Click="StartStopBtn_Click" />
+                        <Button x:Name="RestartBtn" Content="↻ 重启" Style="{StaticResource SecondaryButtonStyle}"
+                                Padding="14,9" Margin="0,0,8,0" Click="RestartBtn_Click" />
+                        <Button x:Name="OpenWorkspaceBtn" Content="↗ 打开工作台" Style="{StaticResource SecondaryButtonStyle}"
+                                Padding="14,9" Click="OpenWorkspaceBtn_Click" />
+                    </StackPanel>
+                </Grid>
+
+                <!-- Row 1: 4 Segmented Sub-tabs -->
+                <Border Grid.Row="1" Margin="0,18,0,0" Background="{DynamicResource BgSurfaceBrush}"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1"
+                        CornerRadius="11" Padding="4" HorizontalAlignment="Left">
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="TabOverviewBtn" Content="概览" Style="{StaticResource SubTabBtnActiveStyle}"
+                                Click="SubTab_Click" Tag="Overview" />
+                        <Button x:Name="TabFoldersBtn" Content="文件夹" Style="{StaticResource SubTabBtnStyle}"
+                                Click="SubTab_Click" Tag="Folders" />
+                        <Button x:Name="TabArgsBtn" Content="启动参数" Style="{StaticResource SubTabBtnStyle}"
+                                Click="SubTab_Click" Tag="Args" />
+                        <Button x:Name="TabTerminalBtn" Content="终端" Style="{StaticResource SubTabBtnStyle}"
+                                Click="SubTab_Click" Tag="Terminal" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- Sub-Tab 1: Overview -->
+        <ScrollViewer x:Name="OverviewPanel" Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="32,4,32,28">
+            <StackPanel MaxWidth="1040">
+                <!-- Build Details Card -->
+                <Border Style="{StaticResource CardBorderStyle}">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,14">
+                            <TextBlock Text="构建详情" FontSize="13.5" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                            <Button Content="↻ 刷新信息" Style="{StaticResource IconMiniBtnStyle}" HorizontalAlignment="Right"
+                                    Click="RefreshOverviewBtn_Click" />
+                        </Grid>
+
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="仓库" Foreground="{DynamicResource TextMutedBrush}" FontSize="13" VerticalAlignment="Center" />
+                            <TextBlock x:Name="OvRepoText" Grid.Column="1" Text="-" Foreground="{DynamicResource TextPrimaryBrush}"
+                                       FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            <Button Grid.Column="2" Content="📋" ToolTip="复制仓库地址" Style="{StaticResource IconMiniBtnStyle}"
+                                    Click="CopyTextTag_Click" Tag="Repo" />
+                        </Grid>
+
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="分支" Foreground="{DynamicResource TextMutedBrush}" FontSize="13" />
+                            <TextBlock x:Name="OvBranchText" Grid.Column="1" Text="-" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" />
+                        </Grid>
+
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="提交" Foreground="{DynamicResource TextMutedBrush}" FontSize="13" VerticalAlignment="Center" />
+                            <TextBlock x:Name="OvCommitText" Grid.Column="1" Text="-" FontFamily="Consolas"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12.5"
+                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            <Button Grid.Column="2" Content="📋" ToolTip="复制提交哈希" Style="{StaticResource IconMiniBtnStyle}"
+                                    Click="CopyTextTag_Click" Tag="Commit" />
+                        </Grid>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="更新日期" Foreground="{DynamicResource TextMutedBrush}" FontSize="13" />
+                            <TextBlock x:Name="OvDateText" Grid.Column="1" Text="-" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Runtime Details Card -->
+                <Border Style="{StaticResource CardBorderStyle}">
+                    <StackPanel>
+                        <TextBlock Text="运行详情" FontSize="13.5" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,14" />
+
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="端口" Foreground="{DynamicResource TextMutedBrush}" FontSize="13" />
+                            <TextBlock x:Name="OvPortText" Grid.Column="1" Text="8188" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" />
+                        </Grid>
+
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="服务地址" Foreground="{DynamicResource TextMutedBrush}" FontSize="13" VerticalAlignment="Center" />
+                            <TextBlock x:Name="OvUrlText" Grid.Column="1" Text="http://127.0.0.1:8188"
+                                       Foreground="{DynamicResource AccentCyanBrush}" FontSize="13" VerticalAlignment="Center" />
+                            <Button Grid.Column="2" Content="📋" ToolTip="复制服务地址" Style="{StaticResource IconMiniBtnStyle}"
+                                    Click="CopyTextTag_Click" Tag="Url" />
+                        </Grid>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="进程状态" Foreground="{DynamicResource TextMutedBrush}" FontSize="13" />
+                            <TextBlock x:Name="OvProcessText" Grid.Column="1" Text="未启动"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Paths & Storage Card -->
+                <Border Style="{StaticResource CardBorderStyle}">
+                    <StackPanel>
+                        <TextBlock Text="位置与存储" FontSize="13.5" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,14" />
+
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="虚拟环境" Foreground="{DynamicResource TextMutedBrush}" FontSize="13" VerticalAlignment="Center" />
+                            <TextBlock x:Name="OvVenvText" Grid.Column="1" Text="-" Foreground="{DynamicResource TextPrimaryBrush}"
+                                       FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="2" Orientation="Horizontal">
+                                <Button Content="📁" ToolTip="打开文件夹" Style="{StaticResource IconMiniBtnStyle}"
+                                        Click="OpenFolderTag_Click" Tag="Venv" />
+                                <Button Content="📋" ToolTip="复制路径" Style="{StaticResource IconMiniBtnStyle}"
+                                        Click="CopyTextTag_Click" Tag="Venv" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="位置" Foreground="{DynamicResource TextMutedBrush}" FontSize="13" VerticalAlignment="Center" />
+                            <TextBlock x:Name="OvRootText" Grid.Column="1" Text="-" Foreground="{DynamicResource TextPrimaryBrush}"
+                                       FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="2" Orientation="Horizontal">
+                                <Button Content="📁" ToolTip="打开文件夹" Style="{StaticResource IconMiniBtnStyle}"
+                                        Click="OpenFolderTag_Click" Tag="Root" />
+                                <Button Content="📋" ToolTip="复制路径" Style="{StaticResource IconMiniBtnStyle}"
+                                        Click="CopyTextTag_Click" Tag="Root" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="磁盘占用" Foreground="{DynamicResource TextMutedBrush}" FontSize="13" />
+                            <TextBlock x:Name="OvDiskText" Grid.Column="1" Text="计算中..."
+                                       Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Sub-Tab 2: Folders -->
+        <ScrollViewer x:Name="FoldersPanel" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="32,4,32,28">
+            <StackPanel MaxWidth="1040">
+                <!-- Models Header + Shared Toggle -->
+                <Grid Margin="0,0,0,10">
+                    <TextBlock Text="模型" FontSize="13.5" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                    <CheckBox x:Name="SharedModelsToggle" Content="包含额外模型目录" Style="{StaticResource ToggleSwitchStyle}"
+                              HorizontalAlignment="Right" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}"
+                              Click="SharedModelsToggle_Click" />
+                </Grid>
+
+                <!-- Default models folder card -->
+                <Border Background="{DynamicResource BgSurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                        BorderThickness="1" CornerRadius="12" Padding="16,13" Margin="0,0,0,10">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="📁" FontSize="15" Margin="0,0,10,0" VerticalAlignment="Center" />
+                        <TextBlock x:Name="DefaultModelsPathText" Grid.Column="1" Text="D:\AI\ComfyUI\models"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13"
+                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <Border Grid.Column="2" Background="{DynamicResource BgElevatedBrush}" CornerRadius="6"
+                                Padding="8,3" Margin="8,0,6,0" VerticalAlignment="Center">
+                            <TextBlock x:Name="DefaultModelsCountText" Text="0" FontSize="11.5"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </Border>
+                        <Border Grid.Column="3" Background="{DynamicResource AccentSoftBrush}" CornerRadius="6"
+                                Padding="8,3" Margin="0,0,8,0" VerticalAlignment="Center">
+                            <TextBlock Text="默认" FontSize="11.5" Foreground="{DynamicResource AccentPrimaryBrush}" FontWeight="SemiBold" />
+                        </Border>
+                        <Button Grid.Column="4" Content="↗" ToolTip="在资源管理器中打开" Style="{StaticResource IconMiniBtnStyle}"
+                                Click="OpenFolderTag_Click" Tag="Models" />
+                    </Grid>
+                </Border>
+
+                <!-- Extra Model Folders List -->
+                <StackPanel x:Name="ExtraModelFoldersHost" />
+
+                <Button Content="+ 添加模型文件夹" Style="{StaticResource SecondaryButtonStyle}"
+                        HorizontalAlignment="Left" Padding="14,8" Margin="0,4,0,22" Click="AddExtraModelFolder_Click" />
+
+                <!-- Input Directory -->
+                <TextBlock Text="输入" FontSize="13.5" FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,8" />
+                <Border Background="{DynamicResource BgSurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                        BorderThickness="1" CornerRadius="12" Padding="16,13" Margin="0,0,0,18">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="📁" FontSize="15" Margin="0,0,10,0" VerticalAlignment="Center" />
+                        <TextBlock x:Name="InputDirText" Grid.Column="1" Text="D:\AI\ComfyUI\input"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13"
+                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <Button Grid.Column="2" Content="更改" Style="{StaticResource IconMiniBtnStyle}"
+                                Margin="6,0,4,0" Click="BrowseInputDir_Click" />
+                        <Button Grid.Column="3" Content="↗" ToolTip="打开文件夹" Style="{StaticResource IconMiniBtnStyle}"
+                                Click="OpenFolderTag_Click" Tag="Input" />
+                    </Grid>
+                </Border>
+
+                <!-- Output Directory -->
+                <TextBlock Text="输出" FontSize="13.5" FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,8" />
+                <Border Background="{DynamicResource BgSurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                        BorderThickness="1" CornerRadius="12" Padding="16,13" Margin="0,0,0,12">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="📁" FontSize="15" Margin="0,0,10,0" VerticalAlignment="Center" />
+                        <TextBlock x:Name="OutputDirText" Grid.Column="1" Text="D:\AI\ComfyUI\output"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13"
+                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <Button Grid.Column="2" Content="更改" Style="{StaticResource IconMiniBtnStyle}"
+                                Margin="6,0,4,0" Click="BrowseOutputDir_Click" />
+                        <Button Grid.Column="3" Content="↗" ToolTip="打开文件夹" Style="{StaticResource IconMiniBtnStyle}"
+                                Click="OpenFolderTag_Click" Tag="Output" />
+                    </Grid>
+                </Border>
+
+                <TextBlock Text="提示：修改模型/输入/输出路径后，将在下次启动后端时自动生效（额外模型目录通过独立托管配置文件加载，不会破坏您原有的 extra_model_paths.yaml）。"
+                           FontSize="12" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" />
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Sub-Tab 3: Launch Arguments -->
+        <ScrollViewer x:Name="ArgsPanel" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="32,4,32,28">
+            <StackPanel MaxWidth="1040">
+                <!-- Paths Card -->
+                <Border Style="{StaticResource CardBorderStyle}">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,14">
+                            <TextBlock Text="启动环境设置" FontSize="14" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                            <Button Content="自动检测路径" Style="{StaticResource SecondaryButtonStyle}" Padding="11,5" FontSize="12"
+                                    HorizontalAlignment="Right" Click="AutoDetectPaths_Click" />
+                        </Grid>
+
+                        <TextBlock Text="ComfyUI 根目录" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6" />
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="ComfyRootBox" Style="{StaticResource ModernTextBoxStyle}"
+                                     LostFocus="SaveBasicArgs_LostFocus" />
+                            <Button Grid.Column="1" Content="浏览" Style="{StaticResource SecondaryButtonStyle}"
+                                    Margin="8,0,0,0" Padding="14,7" Click="BrowseComfyRoot_Click" />
+                        </Grid>
+
+                        <TextBlock Text="虚拟环境 (venv 目录)" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6" />
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="VenvPathBox" Style="{StaticResource ModernTextBoxStyle}"
+                                     LostFocus="SaveBasicArgs_LostFocus" />
+                            <Button Grid.Column="1" Content="浏览" Style="{StaticResource SecondaryButtonStyle}"
+                                    Margin="8,0,0,0" Padding="14,7" Click="BrowseVenv_Click" />
+                        </Grid>
+
+                        <TextBlock Text="Python 可执行文件 (python.exe)" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="PythonExeBox" Style="{StaticResource ModernTextBoxStyle}"
+                                     LostFocus="SaveBasicArgs_LostFocus" />
+                            <Button Grid.Column="1" Content="浏览" Style="{StaticResource SecondaryButtonStyle}"
+                                    Margin="8,0,0,0" Padding="14,7" Click="BrowsePythonExe_Click" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Raw Launch Args + Visual Flags Configurator -->
+                <Border Style="{StaticResource CardBorderStyle}">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,8">
+                            <TextBlock Text="启动参数 (CLI Arguments)" FontSize="14" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                            <Button x:Name="ToggleVisualFlagsBtn" Content="⚙ 展开可视化参数面板"
+                                    Style="{StaticResource PillButtonStyle}" HorizontalAlignment="Right"
+                                    Click="ToggleVisualFlagsBtn_Click" />
+                        </Grid>
+
+                        <TextBox x:Name="LaunchArgsBox" Style="{StaticResource ModernTextBoxStyle}" FontFamily="Consolas"
+                                 FontSize="12.5" TextChanged="LaunchArgsBox_TextChanged" LostFocus="SaveBasicArgs_LostFocus" />
+
+                        <!-- Visual CLI Flags Panel (like Comfy Desktop Image 7) -->
+                        <Border x:Name="VisualFlagsContainer" Visibility="Collapsed" Margin="0,14,0,0"
+                                Background="{DynamicResource BgDeepBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                BorderThickness="1" CornerRadius="12" Padding="16,14">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="FlagSearchBox" Style="{StaticResource ModernTextBoxStyle}"
+                                             TextChanged="FlagSearchBox_TextChanged" />
+                                    <TextBlock x:Name="FlagSearchPlaceholder" Text="🔍 搜索启动参数（如 listen, vram, fp8, attention, preview...）"
+                                               IsHitTestVisible="False" Foreground="{DynamicResource TextMutedBrush}"
+                                               VerticalAlignment="Center" Margin="12,0,0,0" FontSize="12.5" />
+                                    <Button Grid.Column="1" Content="重置为默认" Style="{StaticResource SecondaryButtonStyle}"
+                                            Margin="10,0,0,0" Padding="12,6" FontSize="12" Click="ResetArgsBtn_Click" />
+                                </Grid>
+
+                                <!-- Dynamically generated categorized flags -->
+                                <StackPanel x:Name="VisualFlagsHost" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- Behavior & Lifecycle Card -->
+                <Border Style="{StaticResource CardBorderStyle}">
+                    <StackPanel>
+                        <TextBlock Text="应用与退出行为" FontSize="14" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,14" />
+
+                        <Grid Margin="0,0,0,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="220" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="退出 ComfyEverywhere 时" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <TextBlock Text="决定关闭桌面端窗口时如何处理由本应用启动的 ComfyUI 后端" FontSize="11.5"
+                                           Foreground="{DynamicResource TextMutedBrush}" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <ComboBox x:Name="ExitBehaviorCombo" Grid.Column="1" Style="{StaticResource ModernComboBoxStyle}"
+                                      SelectionChanged="ExitBehaviorCombo_SelectionChanged">
+                                <ComboBoxItem Content="询问如何处理" Tag="Ask" />
+                                <ComboBoxItem Content="自动停止后端" Tag="StopOnExit" />
+                                <ComboBoxItem Content="保持后台运行" Tag="KeepRunning" />
+                            </ComboBox>
+                        </Grid>
+
+                        <CheckBox x:Name="AutoStartToggle" Content="启动 ComfyEverywhere 时自动拉起本地 ComfyUI 后端"
+                                  Style="{StaticResource ToggleSwitchStyle}" Margin="0,0,0,12" Click="BehaviorToggle_Click" />
+                        <CheckBox x:Name="AutoReloadToggle" Content="后端启动就绪后自动刷新工作台页面"
+                                  Style="{StaticResource ToggleSwitchStyle}" Click="BehaviorToggle_Click" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Environment Variables Card -->
+                <Border Style="{StaticResource CardBorderStyle}">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="环境变量" FontSize="14" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <TextBlock Text="启动 ComfyUI 及虚拟环境终端时注入的自定义环境变量" FontSize="12"
+                                           Foreground="{DynamicResource TextMutedBrush}" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <Button Content="+ 添加变量" Style="{StaticResource SecondaryButtonStyle}" Padding="12,6" FontSize="12.5"
+                                    HorizontalAlignment="Right" VerticalAlignment="Center" Click="AddEnvVarBtn_Click" />
+                        </Grid>
+
+                        <WrapPanel Margin="0,0,0,10">
+                            <TextBlock Text="快捷预设：" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}"
+                                       VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <Button Content="+ HF 镜像 (hf-mirror)" Style="{StaticResource PillButtonStyle}"
+                                    Padding="10,4" FontSize="11.5" Margin="0,0,6,4" Click="QuickEnvPreset_Click"
+                                    Tag="HF_ENDPOINT=https://hf-mirror.com" />
+                            <Button Content="+ 指定 GPU 0" Style="{StaticResource PillButtonStyle}"
+                                    Padding="10,4" FontSize="11.5" Margin="0,0,6,4" Click="QuickEnvPreset_Click"
+                                    Tag="CUDA_VISIBLE_DEVICES=0" />
+                            <Button Content="+ HTTP 代理" Style="{StaticResource PillButtonStyle}"
+                                    Padding="10,4" FontSize="11.5" Margin="0,0,6,4" Click="QuickEnvPreset_Click"
+                                    Tag="HTTP_PROXY=http://127.0.0.1:7890" />
+                        </WrapPanel>
+
+                        <StackPanel x:Name="EnvVarsHost" />
+                        <TextBlock x:Name="NoEnvVarsHint" Text="暂无自定义环境变量" FontSize="12.5"
+                                   Foreground="{DynamicResource TextMutedBrush}" Margin="0,4,0,0" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Sub-Tab 4: Terminal (Backend Live Logs + Interactive Venv Shell) -->
+        <Grid x:Name="TerminalPanel" Grid.Row="1" Visibility="Collapsed" Margin="32,4,32,24">
+            <Border MaxWidth="1180" Background="#0C0F18" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="1" CornerRadius="14" ClipToBounds="True">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Terminal Window Titlebar -->
+                    <Border Grid.Row="0" Background="#131826" BorderBrush="#232B42" BorderThickness="0,0,0,1" Padding="14,10">
+                        <Grid>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Ellipse Width="9" Height="9" Fill="#EF4444" Margin="0,0,6,0" Opacity="0.85" />
+                                <Ellipse Width="9" Height="9" Fill="#F59E0B" Margin="0,0,6,0" Opacity="0.85" />
+                                <Ellipse Width="9" Height="9" Fill="#22C55E" Margin="0,0,14,0" Opacity="0.85" />
+                                <Button x:Name="TermModeLogsBtn" Content="后端实时日志" Style="{StaticResource PillButtonActiveStyle}"
+                                        Padding="11,4" FontSize="12" Margin="0,0,6,0" Click="TermMode_Click" Tag="Logs" />
+                                <Button x:Name="TermModeShellBtn" Content=">_ 虚拟环境终端 (venv)" Style="{StaticResource PillButtonStyle}"
+                                        Padding="11,4" FontSize="12" Click="TermMode_Click" Tag="Shell" />
+                            </StackPanel>
+
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <CheckBox x:Name="AutoScrollCheck" Content="自动滚动" IsChecked="True"
+                                          Foreground="#98A4C2" FontSize="12" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                <Button Content="复制" Style="{StaticResource SecondaryButtonStyle}"
+                                        Padding="10,4" FontSize="12" Margin="0,0,6,0" Click="CopyTerminalBtn_Click" />
+                                <Button Content="清空" Style="{StaticResource SecondaryButtonStyle}"
+                                        Padding="10,4" FontSize="12" Click="ClearTerminalBtn_Click" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- Backend Logs Output -->
+                    <TextBox x:Name="BackendLogBox" Grid.Row="1" IsReadOnly="True" AcceptsReturn="True"
+                             TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                             Background="#0C0F18" Foreground="#E2E8F0" BorderThickness="0"
+                             FontFamily="Consolas" FontSize="12.5" Padding="16,12" />
+
+                    <!-- Interactive Venv Shell Output -->
+                    <TextBox x:Name="VenvShellOutputBox" Grid.Row="1" Visibility="Collapsed" IsReadOnly="True" AcceptsReturn="True"
+                             TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                             Background="#0C0F18" Foreground="#D1FAE5" BorderThickness="0"
+                             FontFamily="Consolas" FontSize="12.5" Padding="16,12" />
+
+                    <!-- Interactive Venv Command Input Bar -->
+                    <Border x:Name="ShellInputBar" Grid.Row="2" Visibility="Collapsed"
+                            Background="#111624" BorderBrush="#232B42" BorderThickness="0,1,0,0" Padding="12,10">
+                        <StackPanel>
+                            <WrapPanel Margin="0,0,0,8">
+                                <TextBlock Text="常用命令：" Foreground="#64748B" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                <Button Content="python --version" Style="{StaticResource PillButtonStyle}" Padding="8,3" FontSize="11"
+                                        Margin="0,0,5,0" Click="QuickShellCmd_Click" Tag="python --version" />
+                                <Button Content="pip list" Style="{StaticResource PillButtonStyle}" Padding="8,3" FontSize="11"
+                                        Margin="0,0,5,0" Click="QuickShellCmd_Click" Tag="pip list" />
+                                <Button Content="nvidia-smi" Style="{StaticResource PillButtonStyle}" Padding="8,3" FontSize="11"
+                                        Margin="0,0,5,0" Click="QuickShellCmd_Click" Tag="nvidia-smi" />
+                                <Button Content="git status" Style="{StaticResource PillButtonStyle}" Padding="8,3" FontSize="11"
+                                        Click="QuickShellCmd_Click" Tag="git status" />
+                            </WrapPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="ShellPromptPrefix" Text="(venv) PS D:\AI\ComfyUI&gt;"
+                                           FontFamily="Consolas" FontSize="12.5" Foreground="#22C55E"
+                                           VerticalAlignment="Center" Margin="0,0,10,0" />
+                                <TextBox x:Name="ShellCmdBox" Grid.Column="1" Style="{StaticResource ModernTextBoxStyle}"
+                                         FontFamily="Consolas" FontSize="12.5" PreviewKeyDown="ShellCmdBox_PreviewKeyDown" />
+                                <Button x:Name="RunShellBtn" Grid.Column="2" Content="执行" Style="{StaticResource PrimaryButtonStyle}"
+                                        Margin="8,0,0,0" Padding="14,7" Click="RunShellBtn_Click" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

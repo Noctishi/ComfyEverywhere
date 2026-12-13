@@ -1,0 +1,417 @@
+<UserControl x:Class="ComfyEverywhere.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{DynamicResource BgDeepBrush}">
+    <ScrollViewer x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto" Padding="26,22,26,36">
+        <StackPanel MaxWidth="900" HorizontalAlignment="Left" Width="860">
+            <TextBlock Text="设置与连接" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4" />
+            <TextBlock Text="工作台快捷控制、ComfyUI 多服务器管理、SMB/FTP 零缓存画廊与交互偏好" FontSize="12.5"
+                       Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,20" />
+
+            <!-- Section 1: 2x2 Workspace Controls Card -->
+            <Border Background="{DynamicResource BgSurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="1" CornerRadius="14" Padding="18" Margin="0,0,0,16">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,12">
+                        <TextBlock Text="工作台控制" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <TextBlock x:Name="ActiveServerBadge" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource AccentPrimaryBrush}" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <UniformGrid Columns="2" Rows="2">
+                        <Button Content="▦  应用库 / 工作流" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,8,8" Padding="14,12" Click="OpenAppLibrary_Click" />
+                        <Button Content="⇄  应用 / 节点模式切换" Style="{StaticResource SecondaryButtonStyle}" Margin="4,0,0,8" Padding="14,12" Click="ToggleAppMode_Click" />
+                        <Button Content="↻  刷新工作台 (F5)" Style="{StaticResource SecondaryButtonStyle}" Margin="0,4,8,0" Padding="14,12" Click="ReloadWorkspace_Click" />
+                        <Button Content="⛶  全屏沉浸模式 (F11)" Style="{StaticResource SecondaryButtonStyle}" Margin="4,4,0,0" Padding="14,12" Click="ToggleFullscreen_Click" />
+                    </UniformGrid>
+                </StackPanel>
+            </Border>
+
+            <!-- Section 1.5: Graph Performance Turbo Engine -->
+            <Border Background="{DynamicResource BgSurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="1" CornerRadius="14" Padding="18" Margin="0,0,0,16">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,6">
+                        <TextBlock Text="⚡ 节点图性能加速引擎（复杂工作流防卡顿）" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <TextBlock Text="即时生效 · 无需刷新" DockPanel.Dock="Right" FontSize="11.5" Foreground="{DynamicResource AccentCyanBrush}" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <TextBlock x:Name="PerfModeDescText" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,12" />
+
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                        <Button x:Name="PerfQualityBtn" Content="画质优先（原版）" Style="{StaticResource PillButtonStyle}" Margin="0,0,8,0" Click="PerfMode_Click" Tag="Quality" />
+                        <Button x:Name="PerfBalancedBtn" Content="流畅平衡（推荐）" Style="{StaticResource PillButtonActiveStyle}" Margin="0,0,8,0" Click="PerfMode_Click" Tag="Balanced" />
+                        <Button x:Name="PerfTurboBtn" Content="⚡ 极速模式（超复杂工作流）" Style="{StaticResource PillButtonStyle}" Click="PerfMode_Click" Tag="Turbo" />
+                    </StackPanel>
+
+                    <CheckBox x:Name="HideDomOnPanCheck" Style="{StaticResource ToggleSwitchStyle}" Margin="0,0,0,12"
+                              Content="拖拽/缩放画布时临时隐藏复杂 DOM 输入框（松手 0.14 秒瞬间恢复，大幅提升百节点拖拽帧率）"
+                              Checked="PerfToggle_Changed" Unchecked="PerfToggle_Changed" />
+
+                    <CheckBox x:Name="ShowFpsHudCheck" Style="{StaticResource ToggleSwitchStyle}"
+                              Content="在工作台右下角显示实时 FPS、节点数与渲染倍率监视器"
+                              Checked="PerfToggle_Changed" Unchecked="PerfToggle_Changed" />
+                </StackPanel>
+            </Border>
+
+            <!-- Section 2: Behavior & Appearance -->
+            <Border Background="{DynamicResource BgSurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="1" CornerRadius="14" Padding="18" Margin="0,0,0,16">
+                <StackPanel>
+                    <TextBlock Text="交互与外观" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,14" />
+
+                    <DockPanel Margin="0,0,0,14">
+                        <TextBlock Text="软件主题颜色" VerticalAlignment="Center" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">
+                            <Button x:Name="ThemeDarkBtn" Content="🌙 暗色模式" Style="{StaticResource PillButtonActiveStyle}" Margin="0,0,8,0" Click="Theme_Click" Tag="Dark" />
+                            <Button x:Name="ThemeLightBtn" Content="☀ 亮色模式" Style="{StaticResource PillButtonStyle}" Click="Theme_Click" Tag="Light" />
+                        </StackPanel>
+                    </DockPanel>
+
+                    <CheckBox x:Name="AutoSwitchOutputCheck" Style="{StaticResource ToggleSwitchStyle}" Margin="0,0,0,12"
+                              Content="应用模式自动切换（点击「运行」自动跳「输出」，生成结束或取消后自动回「编辑与运行」）"
+                              Checked="SettingToggle_Changed" Unchecked="SettingToggle_Changed" />
+
+                    <CheckBox x:Name="AutoSwitchAfterLoraCheck" Style="{StaticResource ToggleSwitchStyle}" Margin="0,0,0,12"
+                              Content="发送 LoRA / 模型后自动切回工作台页面"
+                              Checked="SettingToggle_Changed" Unchecked="SettingToggle_Changed" />
+
+                    <CheckBox x:Name="PreferAppModeCheck" Style="{StaticResource ToggleSwitchStyle}" Margin="0,0,0,14"
+                              Content="从应用库加载 .app.json 工作流时自动进入应用视图"
+                              Checked="SettingToggle_Changed" Unchecked="SettingToggle_Changed" />
+
+                    <!-- External / Built-in Web Browser Selection -->
+                    <Border Background="{DynamicResource BgElevatedBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="1" CornerRadius="11" Padding="14,12">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,8">
+                                <StackPanel>
+                                    <TextBlock Text="网页打开方式（浏览器选择）" FontSize="13" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock Text="点击工作台或 LoRA 管理器中的网页链接（如 CivitAI、GitHub 等）时使用所选浏览器打开"
+                                               FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" />
+                                </StackPanel>
+                            </DockPanel>
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <ComboBox x:Name="BrowserModeCombo" Grid.Column="0" Style="{StaticResource ModernComboBoxStyle}"
+                                          SelectionChanged="BrowserModeCombo_SelectionChanged" Margin="0,0,8,0" />
+                                <Button Grid.Column="1" Content="🌐 用此浏览器打开 ComfyUI" Style="{StaticResource SecondaryButtonStyle}"
+                                        Padding="12,6" FontSize="12" Click="OpenComfyInBrowser_Click" />
+                            </Grid>
+
+                            <Grid x:Name="CustomBrowserRow" Visibility="Collapsed" Margin="0,10,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="CustomBrowserPathBox" Grid.Column="0" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,8,0"
+                                         ToolTip="选择任意浏览器的 .exe 可执行文件路径（如 360 浏览器、Opera、Vivaldi 等）" />
+                                <Button Grid.Column="1" Content="📂 浏览 .exe..." Style="{StaticResource SecondaryButtonStyle}"
+                                        Margin="0,0,6,0" Click="BrowseCustomBrowser_Click" />
+                                <Button Grid.Column="2" Content="保存" Style="{StaticResource PrimaryButtonStyle}"
+                                        Click="SaveCustomBrowser_Click" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <!-- Section 3: ComfyUI Server Profiles -->
+            <Border Background="{DynamicResource BgSurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="1" CornerRadius="14" Padding="18" Margin="0,0,0,16">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,12">
+                        <TextBlock Text="ComfyUI 服务器管理" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                        <Button Content="+ 新增服务器" DockPanel.Dock="Right" Style="{StaticResource PrimaryButtonStyle}" Padding="12,6" FontSize="12" Click="NewServer_Click" />
+                    </DockPanel>
+
+                    <ItemsControl x:Name="ProfilesList" Margin="0,0,0,14" />
+
+                    <!-- Editor Card -->
+                    <Border Background="{DynamicResource BgElevatedBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="1" CornerRadius="12" Padding="16">
+                        <StackPanel>
+                            <TextBlock x:Name="ServerEditorHeader" Text="编辑服务器配置" FontSize="13.5" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,12" />
+
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="220" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                    <TextBlock Text="显示名称" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                                    <TextBox x:Name="SrvNameBox" Style="{StaticResource ModernTextBoxStyle}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock Text="服务器地址 (URL)" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                                    <TextBox x:Name="SrvUrlBox" Style="{StaticResource ModernTextBoxStyle}" />
+                                </StackPanel>
+                            </Grid>
+
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="170" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                    <TextBlock Text="认证方式" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                                    <ComboBox x:Name="SrvAuthCombo" Style="{StaticResource ModernComboBoxStyle}" SelectionChanged="SrvAuthCombo_SelectionChanged">
+                                        <ComboBoxItem Content="无需认证" Tag="None" />
+                                        <ComboBoxItem Content="Basic 认证" Tag="Basic" />
+                                        <ComboBoxItem Content="Bearer Token" Tag="Bearer" />
+                                    </ComboBox>
+                                </StackPanel>
+                                <CheckBox x:Name="SrvSslCheck" Grid.Column="1" Content="信任自签名 HTTPS 证书"
+                                          Style="{StaticResource ToggleSwitchStyle}" VerticalAlignment="Bottom" Margin="8,0,0,5" />
+                            </Grid>
+
+                            <Grid x:Name="SrvBasicGrid" Visibility="Collapsed" Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                    <TextBlock Text="用户名" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                                    <TextBox x:Name="SrvUserBox" Style="{StaticResource ModernTextBoxStyle}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                                    <TextBlock Text="密码" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                                    <PasswordBox x:Name="SrvPassBox" Style="{StaticResource ModernPasswordBoxStyle}" />
+                                </StackPanel>
+                            </Grid>
+
+                            <StackPanel x:Name="SrvBearerPanel" Visibility="Collapsed" Margin="0,0,0,10">
+                                <TextBlock Text="Bearer Token" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                                <TextBox x:Name="SrvTokenBox" Style="{StaticResource ModernTextBoxStyle}" />
+                            </StackPanel>
+
+                            <TextBlock Text="自定义请求头（可选，每行一条，格式 Key: Value）" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                            <TextBox x:Name="SrvHeadersBox" Style="{StaticResource ModernTextBoxStyle}" AcceptsReturn="True" Height="56"
+                                     VerticalContentAlignment="Top" Padding="10,7" Margin="0,0,0,10" />
+
+                            <TextBlock x:Name="SrvTestStatus" Visibility="Collapsed" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,10" />
+
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Button x:Name="SrvDeleteBtn" Content="删除" Style="{StaticResource DangerButtonStyle}" Margin="0,0,8,0" Click="DeleteServer_Click" />
+                                <Button x:Name="SrvTestBtn" Content="测试连接" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,8,0" Click="TestServer_Click" />
+                                <Button Content="保存并设为当前服务器" Style="{StaticResource PrimaryButtonStyle}" Click="SaveServer_Click" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <!-- Section 4: Gallery Sources Config (Independent per-source toggles + Local / SMB / FTP / WebDAV) -->
+            <Border x:Name="GalleryConfigCard" Background="{DynamicResource BgSurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="1" CornerRadius="14" Padding="18">
+                <StackPanel>
+                    <TextBlock Text="画廊数据源管理（按需开启）" FontSize="15" FontWeight="Bold"
+                               Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4" />
+                    <TextBlock Text="想用哪种数据源就打开对应开关，未开启的数据源不会显示在画廊页中；远程图像均采用零本地缓存纯内存流式加载。" FontSize="12"
+                               Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,14" />
+
+                    <!-- 1. ComfyUI History Source Toggle -->
+                    <Border Background="{DynamicResource BgElevatedBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="1" CornerRadius="12" Padding="14,12" Margin="0,0,0,12">
+                        <CheckBox x:Name="EnableHistoryCheck" Style="{StaticResource ToggleSwitchStyle}"
+                                  Content="ComfyUI 历史记录（直读当前服务器 /history 与生成元数据）"
+                                  Checked="GallerySourceToggle_Changed" Unchecked="GallerySourceToggle_Changed" />
+                    </Border>
+
+                    <!-- 2. Local Folder Config -->
+                    <Border Background="{DynamicResource BgElevatedBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="1" CornerRadius="12" Padding="14,12" Margin="0,0,0,12">
+                        <StackPanel>
+                            <CheckBox x:Name="EnableLocalCheck" Style="{StaticResource ToggleSwitchStyle}"
+                                      Content="本地文件夹画廊（添加电脑本地图片目录）"
+                                      Checked="GallerySourceToggle_Changed" Unchecked="GallerySourceToggle_Changed" />
+                            <StackPanel x:Name="LocalConfigBody" Visibility="Collapsed" Margin="0,12,0,0">
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="LocalFolderBox" Grid.Column="0" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,8,0"
+                                             ToolTip="输入或选择电脑本地图片文件夹路径，例如 E:\图片\ComfyUI" />
+                                    <Button Grid.Column="1" Content="📂 浏览选择..." Style="{StaticResource SecondaryButtonStyle}" Click="BrowseLocalFolder_Click" />
+                                </Grid>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Button Content="保存本地文件夹路径" Style="{StaticResource PrimaryButtonStyle}" Click="SaveGalleryConfig_Click" />
+                                </StackPanel>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 3. SMB Config -->
+                    <Border Background="{DynamicResource BgElevatedBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="1" CornerRadius="12" Padding="14,12" Margin="0,0,0,12">
+                        <StackPanel>
+                            <CheckBox x:Name="EnableSmbCheck" Style="{StaticResource ToggleSwitchStyle}"
+                                      Content="SMB 共享文件夹（支持局域网 445 或自定义 FRP 端口）"
+                                      Checked="GallerySourceToggle_Changed" Unchecked="GallerySourceToggle_Changed" />
+                            <StackPanel x:Name="SmbConfigBody" Visibility="Collapsed" Margin="0,12,0,0">
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="2*" />
+                                        <ColumnDefinition Width="110" />
+                                        <ColumnDefinition Width="1.4*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                        <TextBlock Text="主机 IP / 域名" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                                        <TextBox x:Name="SmbHostBox" Style="{StaticResource ModernTextBoxStyle}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                                        <TextBlock Text="端口 (默认 445)" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                                        <TextBox x:Name="SmbPortBox" Style="{StaticResource ModernTextBoxStyle}" Text="445" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="共享名称 (如 ComfyUI)" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                                        <TextBox x:Name="SmbShareBox" Style="{StaticResource ModernTextBoxStyle}" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                        <TextBlock Text="子目录 (可选)" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                                        <TextBox x:Name="SmbPathBox" Style="{StaticResource ModernTextBoxStyle}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                                        <TextBlock Text="用户名 (留空匿名)" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                                        <TextBox x:Name="SmbUserBox" Style="{StaticResource ModernTextBoxStyle}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="密码" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                                        <PasswordBox x:Name="SmbPassBox" Style="{StaticResource ModernPasswordBoxStyle}" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <TextBlock x:Name="SmbStatusText" Visibility="Collapsed" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,8" />
+
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Button x:Name="TestSmbBtn" Content="测试 SMB" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,8,0" Click="TestSmb_Click" />
+                                    <Button Content="保存 SMB 配置" Style="{StaticResource PrimaryButtonStyle}" Click="SaveGalleryConfig_Click" />
+                                </StackPanel>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 4. FTP Config -->
+                    <Border Background="{DynamicResource BgElevatedBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="1" CornerRadius="12" Padding="14,12" Margin="0,0,0,12">
+                        <StackPanel>
+                            <CheckBox x:Name="EnableFtpCheck" Style="{StaticResource ToggleSwitchStyle}"
+                                      Content="FTP 远程目录（支持 UTF-8 与被动模式 PASV）"
+                                      Checked="GallerySourceToggle_Changed" Unchecked="GallerySourceToggle_Changed" />
+                            <StackPanel x:Name="FtpConfigBody" Visibility="Collapsed" Margin="0,12,0,0">
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="2*" />
+                                        <ColumnDefinition Width="110" />
+                                        <ColumnDefinition Width="1.4*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                        <TextBlock Text="主机 IP / 域名" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                                        <TextBox x:Name="FtpHostBox" Style="{StaticResource ModernTextBoxStyle}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                                        <TextBlock Text="端口 (如 2121)" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                                        <TextBox x:Name="FtpPortBox" Style="{StaticResource ModernTextBoxStyle}" Text="21" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="远程根目录" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                                        <TextBox x:Name="FtpPathBox" Style="{StaticResource ModernTextBoxStyle}" Text="/" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="170" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                        <TextBlock Text="用户名" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                                        <TextBox x:Name="FtpUserBox" Style="{StaticResource ModernTextBoxStyle}" Text="anonymous" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                                        <TextBlock Text="密码" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                                        <PasswordBox x:Name="FtpPassBox" Style="{StaticResource ModernPasswordBoxStyle}" />
+                                    </StackPanel>
+                                    <CheckBox x:Name="FtpPassiveCheck" Grid.Column="2" Content="被动模式 (PASV)" IsChecked="True"
+                                              Style="{StaticResource ToggleSwitchStyle}" VerticalAlignment="Bottom" Margin="8,0,0,5" />
+                                </Grid>
+
+                                <TextBlock x:Name="FtpStatusText" Visibility="Collapsed" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,8" />
+
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Button x:Name="TestFtpBtn" Content="测试 FTP" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,8,0" Click="TestFtp_Click" />
+                                    <Button Content="保存 FTP 配置" Style="{StaticResource PrimaryButtonStyle}" Click="SaveGalleryConfig_Click" />
+                                </StackPanel>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 5. WebDAV Config -->
+                    <Border Background="{DynamicResource BgElevatedBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="1" CornerRadius="12" Padding="14,12">
+                        <StackPanel>
+                            <CheckBox x:Name="EnableWebDavCheck" Style="{StaticResource ToggleSwitchStyle}"
+                                      Content="WebDAV 远程画廊（兼容 Alist / 群晖 NAS / Nextcloud / rclone）"
+                                      Checked="GallerySourceToggle_Changed" Unchecked="GallerySourceToggle_Changed" />
+                            <StackPanel x:Name="WebDavConfigBody" Visibility="Collapsed" Margin="0,12,0,0">
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="2*" />
+                                        <ColumnDefinition Width="1.2*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                        <TextBlock Text="WebDAV 服务地址 (URL)" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                                        <TextBox x:Name="WebDavUrlBox" Style="{StaticResource ModernTextBoxStyle}" ToolTip="例如 https://nas.example.com:5006/dav" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="子目录路径 (可选)" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                                        <TextBox x:Name="WebDavPathBox" Style="{StaticResource ModernTextBoxStyle}" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="200" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                        <TextBlock Text="用户名" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                                        <TextBox x:Name="WebDavUserBox" Style="{StaticResource ModernTextBoxStyle}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                                        <TextBlock Text="密码" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                                        <PasswordBox x:Name="WebDavPassBox" Style="{StaticResource ModernPasswordBoxStyle}" />
+                                    </StackPanel>
+                                    <CheckBox x:Name="WebDavSslCheck" Grid.Column="2" Content="信任自签名证书"
+                                              Style="{StaticResource ToggleSwitchStyle}" VerticalAlignment="Bottom" Margin="8,0,0,5" />
+                                </Grid>
+
+                                <TextBlock x:Name="WebDavStatusText" Visibility="Collapsed" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,8" />
+
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Button x:Name="TestWebDavBtn" Content="测试 WebDAV" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,8,0" Click="TestWebDav_Click" />
+                                    <Button Content="保存 WebDAV 配置" Style="{StaticResource PrimaryButtonStyle}" Click="SaveGalleryConfig_Click" />
+                                </StackPanel>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>
