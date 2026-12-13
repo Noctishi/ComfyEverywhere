@@ -253,7 +253,9 @@ public class ServerProfile
     public string LorasUrl(string section = "loras")
     {
         var clean = (BaseUrl ?? "").TrimEnd('/');
-        var cleanSection = (section ?? "loras").TrimStart('/');
+        var cleanSection = (section ?? "loras").Trim().TrimStart('/');
+        if (string.Equals(cleanSection, "recipes", StringComparison.OrdinalIgnoreCase))
+            cleanSection = "loras/recipes";
         return $"{clean}/{cleanSection}";
     }
 
@@ -344,6 +346,8 @@ public class AppSettings
     public bool PreferAppModeOnLoad { get; set; } = true;
     public ExternalBrowserMode BrowserMode { get; set; } = ExternalBrowserMode.BuiltIn;
     public string CustomBrowserPath { get; set; } = "";
+    public bool AutoCheckUpdates { get; set; } = true;
+    public string SkippedUpdateVersion { get; set; } = "";
     public LoraSortOption LoraSortBy { get; set; } = LoraSortOption.DateDesc;
     public GallerySourceConfig GalleryConfig { get; set; } = new();
     public BackendLaunchConfig BackendConfig { get; set; } = new();

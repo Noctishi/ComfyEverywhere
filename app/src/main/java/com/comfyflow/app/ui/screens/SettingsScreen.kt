@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -87,6 +88,9 @@ fun SettingsScreen(
     onReloadWorkspace: () -> Unit,
     onEnterFullscreen: () -> Unit,
     onClearCache: () -> Unit,
+    onCheckUpdateNow: () -> Unit,
+    currentVersionName: String,
+    isCheckingUpdate: Boolean,
     onToast: (String) -> Unit
 ) {
     val colors = LocalComfyColors.current
@@ -484,6 +488,62 @@ fun SettingsScreen(
                     Icon(Icons.Rounded.CleaningServices, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("清理内置页面缓存")
+                }
+            }
+        }
+
+        // Software Update (OTA) Card
+        Surface(
+            color = colors.surfaceCard,
+            border = BorderStroke(1.dp, colors.borderSubtle),
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.padding(16.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SystemUpdate,
+                        contentDescription = null,
+                        tint = colors.accentPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("软件更新 (OTA)", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                        Text("当前版本：v$currentVersionName", style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
+                    }
+                    SmallTag(
+                        text = if (settings.autoCheckUpdates) "自动检测" else "手动模式",
+                        color = if (settings.autoCheckUpdates) colors.accentPrimary else colors.textSecondary
+                    )
+                }
+
+                SettingToggleRow(
+                    title = "启动时自动检测更新",
+                    subtitle = "连接 GitHub Releases 检测新版本并提示软件内一键升级（可随时关闭）",
+                    checked = settings.autoCheckUpdates,
+                    onCheckedChange = { checked ->
+                        onUpdateSettings { it.copy(autoCheckUpdates = checked) }
+                        onToast(if (checked) "已开启自动检测更新" else "已关闭自动检测更新")
+                    }
+                )
+
+                OutlinedButton(
+                    onClick = onCheckUpdateNow,
+                    enabled = !isCheckingUpdate,
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (isCheckingUpdate) "正在检测 GitHub 最新版本..." else "立即检查更新")
                 }
             }
         }

@@ -773,7 +773,7 @@ public partial class LoraManagerView : UserControl
 
         if (_category == LoraCategory.Recipes)
         {
-            await ShowWebPaneAsync("recipes", asSettingsOverlay: false);
+            await ShowWebPaneAsync("loras/recipes", asSettingsOverlay: false);
             return;
         }
 

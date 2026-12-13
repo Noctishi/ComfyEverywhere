@@ -34,12 +34,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -55,6 +57,7 @@ import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Style
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -63,6 +66,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -87,6 +91,8 @@ import com.comfyflow.app.data.AppTab
 import com.comfyflow.app.data.ConnectionStatus
 import com.comfyflow.app.data.LoraCategory
 import com.comfyflow.app.data.ThemeMode
+import com.comfyflow.app.network.AppUpdateInfo
+import com.comfyflow.app.network.AppUpdateService
 import com.comfyflow.app.ui.MainViewModel
 import com.comfyflow.app.ui.components.AppLibraryBottomSheet
 import com.comfyflow.app.ui.components.LoraBridgeChatBubble
@@ -238,6 +244,27 @@ class MainActivity : ComponentActivity() {
             val haptics = LocalHapticFeedback.current
             val scope = rememberCoroutineScope()
             var showAppLibrarySheet by remember { mutableStateOf(false) }
+
+            // OTA Auto-Update state
+            val currentVersionName = remember { AppUpdateService.getCurrentVersionName(this@MainActivity) }
+            var pendingOtaUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+            var isCheckingOta by remember { mutableStateOf(false) }
+            var isDownloadingOta by remember { mutableStateOf(false) }
+            var otaDownloadedBytes by remember { mutableStateOf(0L) }
+            var otaTotalBytes by remember { mutableStateOf(0L) }
+            var otaErrorText by remember { mutableStateOf<String?>(null) }
+
+            LaunchedEffect(Unit) {
+                if (settings.autoCheckUpdates) {
+                    delay(2500L)
+                    val info = AppUpdateService.checkForUpdate(this@MainActivity)
+                    if (info.success && info.hasUpdate &&
+                        !info.latestVersion.equals(settings.skippedUpdateVersion, ignoreCase = true)
+                    ) {
+                        pendingOtaUpdate = info
+                    }
+                }
+            }
 
             val isDark = when (settings.themeMode) {
                 ThemeMode.DARK -> true
@@ -533,6 +560,28 @@ class MainActivity : ComponentActivity() {
                                         viewModel.setFullscreen(true)
                                     },
                                     onClearCache = { webController.clearAllCache() },
+                                    onCheckUpdateNow = {
+                                        if (!isCheckingOta) {
+                                            isCheckingOta = true
+                                            scope.launch {
+                                                try {
+                                                    val info = AppUpdateService.checkForUpdate(this@MainActivity)
+                                                    if (!info.success) {
+                                                        viewModel.emitToast(info.errorMessage ?: "检测更新失败")
+                                                    } else if (info.hasUpdate) {
+                                                        otaErrorText = null
+                                                        pendingOtaUpdate = info
+                                                    } else {
+                                                        viewModel.emitToast("当前 v${info.currentVersion} 已是最新版本")
+                                                    }
+                                                } finally {
+                                                    isCheckingOta = false
+                                                }
+                                            }
+                                        }
+                                    },
+                                    currentVersionName = currentVersionName,
+                                    isCheckingUpdate = isCheckingOta,
                                     onToast = { viewModel.emitToast(it) }
                                 )
                             }
@@ -586,6 +635,132 @@ class MainActivity : ComponentActivity() {
                                 onSelectTab = { viewModel.selectTab(it) }
                             )
                         }
+                    }
+
+                    pendingOtaUpdate?.let { update ->
+                        val colors = LocalComfyColors.current
+                        val progressFraction = if (otaTotalBytes > 0L) {
+                            (otaDownloadedBytes.toFloat() / otaTotalBytes.toFloat()).coerceIn(0f, 1f)
+                        } else 0f
+                        AlertDialog(
+                            onDismissRequest = { if (!isDownloadingOta) pendingOtaUpdate = null },
+                            containerColor = colors.surfaceCard,
+                            title = {
+                                Column {
+                                    Text(
+                                        text = "发现新版本 v${update.latestVersion}",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = colors.textPrimary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "当前 v${update.currentVersion} → 最新 v${update.latestVersion}" +
+                                            if (update.formattedSize().isNotBlank()) " · ${update.formattedSize()}" else "",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.accentPrimary
+                                    )
+                                }
+                            },
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Surface(
+                                        color = colors.bgDeep,
+                                        border = BorderStroke(1.dp, colors.borderSubtle),
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(max = 220.dp)
+                                    ) {
+                                        Text(
+                                            text = update.releaseNotes,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.textSecondary,
+                                            modifier = Modifier
+                                                .verticalScroll(rememberScrollState())
+                                                .padding(10.dp)
+                                        )
+                                    }
+                                    if (isDownloadingOta) {
+                                        val dlMb = otaDownloadedBytes / (1024.0 * 1024.0)
+                                        val totMb = otaTotalBytes / (1024.0 * 1024.0)
+                                        Text(
+                                            text = if (otaTotalBytes > 0L) {
+                                                String.format("正在下载更新：%.1f / %.1f MB (%d%%)", dlMb, totMb, (progressFraction * 100).toInt())
+                                            } else {
+                                                String.format("正在下载更新：%.1f MB...", dlMb)
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.accentPrimary
+                                        )
+                                        LinearProgressIndicator(
+                                            progress = { progressFraction },
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+                                    otaErrorText?.let { err ->
+                                        Text(err, style = MaterialTheme.typography.labelSmall, color = colors.statusRed)
+                                    }
+                                }
+                            },
+                            confirmButton = {
+                                Button(
+                                    enabled = !isDownloadingOta,
+                                    onClick = {
+                                        if (update.apkDownloadUrl.isBlank()) {
+                                            runCatching {
+                                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.releasePageUrl)))
+                                            }
+                                            pendingOtaUpdate = null
+                                            return@Button
+                                        }
+                                        isDownloadingOta = true
+                                        otaDownloadedBytes = 0L
+                                        otaTotalBytes = update.apkSizeBytes
+                                        otaErrorText = null
+                                        scope.launch {
+                                            try {
+                                                val apk = AppUpdateService.downloadApk(
+                                                    context = this@MainActivity,
+                                                    info = update,
+                                                    onProgress = { dl, tot ->
+                                                        otaDownloadedBytes = dl
+                                                        otaTotalBytes = tot
+                                                    }
+                                                )
+                                                val launched = AppUpdateService.launchApkInstall(this@MainActivity, apk)
+                                                if (!launched) {
+                                                    viewModel.emitToast("请先开启「允许安装未知应用」权限后再次点击安装")
+                                                } else {
+                                                    pendingOtaUpdate = null
+                                                }
+                                            } catch (t: Throwable) {
+                                                otaErrorText = t.message ?: "下载失败"
+                                            } finally {
+                                                isDownloadingOta = false
+                                            }
+                                        }
+                                    }
+                                ) {
+                                    Text(if (isDownloadingOta) "下载中..." else "立即下载并安装")
+                                }
+                            },
+                            dismissButton = {
+                                Row {
+                                    if (!isDownloadingOta) {
+                                        TextButton(onClick = {
+                                            viewModel.updateSettings { it.copy(skippedUpdateVersion = update.latestVersion) }
+                                            viewModel.emitToast("已跳过 v${update.latestVersion}")
+                                            pendingOtaUpdate = null
+                                        }) {
+                                            Text("跳过此版本", color = colors.textSecondary)
+                                        }
+                                        TextButton(onClick = { pendingOtaUpdate = null }) {
+                                            Text("稍后", color = colors.textPrimary)
+                                        }
+                                    }
+                                }
+                            }
+                        )
                     }
 
                     if (showAppLibrarySheet) {

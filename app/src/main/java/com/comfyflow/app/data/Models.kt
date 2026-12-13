@@ -69,7 +69,9 @@ data class ServerProfile(
 
     fun lorasUrl(section: String = "loras"): String {
         val clean = baseUrl.trimEnd('/')
-        val cleanSection = section.trimStart('/')
+        val cleanSection = section.trim().trimStart('/').let {
+            if (it.equals("recipes", ignoreCase = true)) "loras/recipes" else it
+        }
         return "$clean/$cleanSection"
     }
 }
@@ -137,6 +139,8 @@ data class AppSettings(
     val preferAppModeOnLoad: Boolean = true,
     val mobileUiPolish: Boolean = true,
     val workspaceCompactScale: Boolean = true,
+    val autoCheckUpdates: Boolean = true,
+    val skippedUpdateVersion: String = "",
     val loraSortBy: LoraSortOption = LoraSortOption.DATE_DESC,
     val galleryConfig: GallerySourceConfig = GallerySourceConfig()
 )

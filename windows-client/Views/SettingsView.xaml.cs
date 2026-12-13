@@ -32,6 +32,9 @@ public partial class SettingsView : UserControl
     public event Action<ServerProfile>? ActiveProfileChanged;
     public event Action? GalleryConfigSaved;
     public event Action<string>? ShowBubbleRequested;
+    public event Action<UpdateCheckResult>? OpenOtaUpgradeRequested;
+    private readonly UpdateService _updateService = new();
+    private UpdateCheckResult? _latestUpdateResult;
 
     public SettingsView(ConfigStore config, ComfyApiService comfyApi, RemoteGalleryService remoteGallery)
     {
@@ -54,6 +57,10 @@ public partial class SettingsView : UserControl
             PreferAppModeCheck.IsChecked = s.PreferAppModeOnLoad;
             HideDomOnPanCheck.IsChecked = s.HideDomWidgetsOnPan;
             ShowFpsHudCheck.IsChecked = s.ShowFpsHud;
+            AutoCheckUpdatesCheck.IsChecked = s.AutoCheckUpdates;
+            var curVer = UpdateService.GetCurrentVersionString();
+            UpdateCurrentVerText.Text = $"当前版本：v{curVer}";
+            AboutVersionText.Text = $"ComfyEverywhere v{curVer}";
             UpdatePerfModePills(s.PerformanceMode);
             UpdateThemePills(s.ThemeMode);
             LoadBrowserModeOptions(s.BrowserMode, s.CustomBrowserPath);
@@ -144,7 +151,7 @@ public partial class SettingsView : UserControl
                 "Appearance" => "Theme",
                 "Servers" => _config.ActiveProfile != null ? $"Server:{_config.ActiveProfile.Id}" : "Server:NEW",
                 "Gallery" => "GalleryLocal",
-                "Developer" => "DevDocs",
+                "Developer" => "AppUpdate",
                 _ => "Performance"
             };
         }
@@ -166,7 +173,7 @@ public partial class SettingsView : UserControl
             ("Appearance", "🎨", "外观与交互", "主题 · 联动 · 浏览器", s.ThemeMode == ThemeMode.Light ? "亮色" : "暗色"),
             ("Servers", "🌐", "服务器连接", "ComfyUI 多端配置", $"{_config.Data.Profiles.Count} 台"),
             ("Gallery", "▣", "画廊数据源", "本地 · SMB · FTP · DAV", $"{enabledGalleryCount} 开启"),
-            ("Developer", "🧩", "开发与关于", "插件文档 · Agent Skill", "v1.2.1")
+            ("Developer", "🧩", "更新与开发", "OTA 升级 · 插件文档", $"v{UpdateService.GetCurrentVersionString()}")
         };
 
         foreach (var it in items)
@@ -235,8 +242,9 @@ public partial class SettingsView : UserControl
                 break;
 
             case "Developer":
-                Level2HeaderTitle.Text = "二级目录 · 开发与关于";
-                AddL2Item("DevDocs", "📘", "插件开发文档与 Skill", "社区扩展指南与版本主页", "v1.2.1");
+                Level2HeaderTitle.Text = "二级目录 · 更新与开发";
+                AddL2Item("AppUpdate", "🔄", "软件更新 (OTA)", "自动检测 GitHub 并在线升级", s.AutoCheckUpdates ? "自动" : "手动");
+                AddL2Item("DevDocs", "📘", "插件开发文档与 Skill", "社区扩展指南与版本主页", $"v{UpdateService.GetCurrentVersionString()}");
                 break;
         }
     }
@@ -357,6 +365,7 @@ public partial class SettingsView : UserControl
         PaneGallerySmb.Visibility = Visibility.Collapsed;
         PaneGalleryFtp.Visibility = Visibility.Collapsed;
         PaneGalleryWebDav.Visibility = Visibility.Collapsed;
+        PaneAppUpdate.Visibility = Visibility.Collapsed;
         PaneDeveloperDocs.Visibility = Visibility.Collapsed;
 
         if (l2Key.StartsWith("Server:", StringComparison.Ordinal))
@@ -412,9 +421,13 @@ public partial class SettingsView : UserControl
                 PaneGalleryWebDav.Visibility = Visibility.Visible;
                 SetDetailHeader("画廊数据源", "WebDAV 网盘 / NAS", "兼容 Alist、群晖 NAS、Nextcloud 与 PikPak，支持 TLS 1.2 自动回退与文件管理。");
                 break;
+            case "AppUpdate":
+                PaneAppUpdate.Visibility = Visibility.Visible;
+                SetDetailHeader("更新与开发", "软件更新 (OTA)", "自动检测 GitHub 仓库最新版本并在软件内直接下载升级，也可随时关闭自动检测。");
+                break;
             default:
                 PaneDeveloperDocs.Visibility = Visibility.Visible;
-                SetDetailHeader("开发与关于", "插件开发文档与 Agent Skill", "查看 ComfyEverywhere 版本信息、社区插件开发指南与 AI Agent Skill。");
+                SetDetailHeader("更新与开发", "插件开发文档与 Agent Skill", "查看 ComfyEverywhere 版本信息、社区插件开发指南与 AI Agent Skill。");
                 break;
         }
     }
@@ -911,5 +924,62 @@ public partial class SettingsView : UserControl
         RenderLevel2Directory();
         GalleryConfigSaved?.Invoke();
         ShowBubbleRequested?.Invoke("已保存画廊数据源配置");
+    }
+
+    private void AutoCheckUpdates_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_suppressEvents) return;
+        _config.Data.Settings.AutoCheckUpdates = AutoCheckUpdatesCheck.IsChecked == true;
+        _config.Save();
+        RenderLevel2Directory();
+        ShowBubbleRequested?.Invoke(_config.Data.Settings.AutoCheckUpdates
+            ? "已开启启动时自动检测更新"
+            : "已关闭自动检测更新（您仍可随时手动检查）");
+    }
+
+    private async void CheckUpdateNow_Click(object sender, RoutedEventArgs e)
+    {
+        CheckUpdateNowBtn.IsEnabled = false;
+        CheckUpdateNowBtn.Content = "检测中...";
+        UpdateStatusLineText.Text = "正在连接 GitHub Releases 检查最新版本...";
+        try
+        {
+            var res = await _updateService.CheckForUpdateAsync();
+            _latestUpdateResult = res;
+            if (!res.Success)
+            {
+                UpdateStatusLineText.Text = res.ErrorMessage ?? "检测更新失败";
+                UpdateAvailableCard.Visibility = Visibility.Collapsed;
+                ShowBubbleRequested?.Invoke(UpdateStatusLineText.Text);
+                return;
+            }
+            if (res.HasUpdate)
+            {
+                UpdateStatusLineText.Text = $"发现新版本 v{res.LatestVersion}（当前 v{res.CurrentVersion}）";
+                UpdateLatestTitleText.Text = $"发现新版本：{res.ReleaseName} ({res.AssetSizeFormatted})";
+                SettingsReleaseNotesBox.Text = res.ReleaseNotes;
+                UpdateAvailableCard.Visibility = Visibility.Visible;
+                ShowBubbleRequested?.Invoke($"发现新版本 v{res.LatestVersion}，可立即在线升级");
+            }
+            else
+            {
+                UpdateStatusLineText.Text = $"当前 v{res.CurrentVersion} 已是最新版本（GitHub 最新：v{res.LatestVersion}）";
+                UpdateAvailableCard.Visibility = Visibility.Collapsed;
+                ShowBubbleRequested?.Invoke("当前已是最新版本");
+            }
+        }
+        finally
+        {
+            CheckUpdateNowBtn.IsEnabled = true;
+            CheckUpdateNowBtn.Content = "🔍 立即检查更新";
+        }
+    }
+
+    private void StartUpgradeFromSettings_Click(object sender, RoutedEventArgs e)
+    {
+        if (_latestUpdateResult != null && _latestUpdateResult.HasUpdate)
+        {
+            OpenOtaUpgradeRequested?.Invoke(_latestUpdateResult);
+        }
     }
 }

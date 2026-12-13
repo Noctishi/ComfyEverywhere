@@ -20,6 +20,10 @@ public partial class MainWindow : Window
     private readonly MemoryImageLoader _imageLoader;
     private readonly LocalBackendService _localBackend = new();
     private readonly PluginManagerService _pluginManager = new();
+    private readonly UpdateService _updateService = new();
+    private UpdateCheckResult? _pendingOtaUpdate;
+    private System.Threading.CancellationTokenSource? _otaDownloadCts;
+    private bool _isOtaDownloading;
 
     private readonly BackendView _backendView;
     private readonly WorkspaceView _workspaceView;
@@ -200,6 +204,7 @@ public partial class MainWindow : Window
             _imageLoader.ClearMemoryCache();
             _ = _galleryView.BindProfileAsync(_config.ActiveProfile, forceReload: true);
         };
+        _settingsView.OpenOtaUpgradeRequested += ShowOtaUpdateDialog;
     }
 
     private async Task InitializeStartupAsync()
@@ -227,6 +232,131 @@ public partial class MainWindow : Window
         {
             var res = await _localBackend.StartAsync(bCfg);
             if (res.Ok) ShowBubble("正在后台自动启动本地 ComfyUI 后端...");
+        }
+
+        // Silent background GitHub OTA check (only when user has AutoCheckUpdates enabled)
+        if (_config.Data.Settings.AutoCheckUpdates)
+        {
+            _ = CheckOtaSilentlyAsync();
+        }
+    }
+
+    private async Task CheckOtaSilentlyAsync()
+    {
+        try
+        {
+            await Task.Delay(2500);
+            var res = await _updateService.CheckForUpdateAsync();
+            if (!res.Success || !res.HasUpdate) return;
+            var skipped = (_config.Data.Settings.SkippedUpdateVersion ?? "").Trim();
+            if (string.Equals(skipped, res.LatestVersion, StringComparison.OrdinalIgnoreCase)) return;
+            await Dispatcher.InvokeAsync(() => ShowOtaUpdateDialog(res));
+        }
+        catch { }
+    }
+
+    private void ShowOtaUpdateDialog(UpdateCheckResult info)
+    {
+        _pendingOtaUpdate = info;
+        OtaVersionBadgeText.Text = $"v{info.CurrentVersion} → v{info.LatestVersion}";
+        OtaAssetSubtitleText.Text = string.IsNullOrWhiteSpace(info.AssetName)
+            ? "GitHub Releases 新版本"
+            : $"安装包：{info.AssetName}  ({info.AssetSizeFormatted})";
+        OtaReleaseNotesBox.Text = info.ReleaseNotes;
+        OtaProgressPanel.Visibility = Visibility.Collapsed;
+        OtaProgressBar.Value = 0;
+        OtaDownloadBtn.IsEnabled = true;
+        OtaDownloadBtn.Content = string.IsNullOrWhiteSpace(info.DownloadUrl) ? "↗ 前往 GitHub 下载" : "⬇ 立即下载并升级";
+        OtaSkipBtn.Visibility = Visibility.Visible;
+        OtaLaterBtn.Content = "稍后提醒";
+        OtaUpdateOverlay.Visibility = Visibility.Visible;
+    }
+
+    private void OtaSkipVersion_Click(object sender, RoutedEventArgs e)
+    {
+        if (_pendingOtaUpdate != null && !_isOtaDownloading)
+        {
+            _config.Data.Settings.SkippedUpdateVersion = _pendingOtaUpdate.LatestVersion;
+            _config.Save();
+            ShowBubble($"已跳过版本 v{_pendingOtaUpdate.LatestVersion}，后续版本发布时再提醒");
+        }
+        OtaUpdateOverlay.Visibility = Visibility.Collapsed;
+    }
+
+    private void OtaLater_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isOtaDownloading)
+        {
+            _otaDownloadCts?.Cancel();
+            return;
+        }
+        OtaUpdateOverlay.Visibility = Visibility.Collapsed;
+    }
+
+    private async void OtaDownloadAndInstall_Click(object sender, RoutedEventArgs e)
+    {
+        if (_pendingOtaUpdate == null || _isOtaDownloading) return;
+        if (string.IsNullOrWhiteSpace(_pendingOtaUpdate.DownloadUrl))
+        {
+            BrowserLauncherService.OpenUrl(_pendingOtaUpdate.ReleasePageUrl, _config.Data.Settings, this, false);
+            OtaUpdateOverlay.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        _isOtaDownloading = true;
+        _otaDownloadCts = new System.Threading.CancellationTokenSource();
+        OtaProgressPanel.Visibility = Visibility.Visible;
+        OtaDownloadBtn.IsEnabled = false;
+        OtaDownloadBtn.Content = "正在下载...";
+        OtaSkipBtn.Visibility = Visibility.Collapsed;
+        OtaLaterBtn.Content = "取消下载";
+
+        try
+        {
+            var progress = new Progress<(long Downloaded, long Total, double BytesPerSec)>(p =>
+            {
+                double pct = p.Total > 0 ? Math.Clamp(p.Downloaded * 100.0 / p.Total, 0, 100) : 0;
+                OtaProgressBar.Value = pct;
+                OtaProgressPctText.Text = $"{pct:F0}%";
+                var dlMb = p.Downloaded / (1024.0 * 1024.0);
+                var totMb = p.Total > 0 ? p.Total / (1024.0 * 1024.0) : 0;
+                var speedMb = p.BytesPerSec / (1024.0 * 1024.0);
+                OtaProgressText.Text = totMb > 0
+                    ? $"已下载 {dlMb:F1} / {totMb:F1} MB ({speedMb:F2} MB/s)"
+                    : $"已下载 {dlMb:F1} MB ({speedMb:F2} MB/s)";
+            });
+
+            var installerPath = await _updateService.DownloadInstallerAsync(
+                _pendingOtaUpdate,
+                _config.Data.Settings.BackendConfig,
+                progress,
+                _otaDownloadCts.Token);
+
+            OtaProgressText.Text = "下载完成，正在启动安装程序进行无缝升级...";
+            OtaProgressBar.Value = 100;
+            OtaProgressPctText.Text = "100%";
+
+            UpdateService.LaunchInstallerForOta(installerPath);
+            _allowCloseNow = true;
+            await Task.Delay(400);
+            Application.Current.Shutdown();
+        }
+        catch (OperationCanceledException)
+        {
+            ShowBubble("已取消更新下载");
+            OtaUpdateOverlay.Visibility = Visibility.Collapsed;
+        }
+        catch (Exception ex)
+        {
+            ShowBubble($"在线升级失败：{ex.Message}");
+            OtaProgressText.Text = $"下载失败：{ex.Message}";
+            OtaDownloadBtn.IsEnabled = true;
+            OtaDownloadBtn.Content = "重试下载";
+            OtaLaterBtn.Content = "关闭";
+        }
+        finally
+        {
+            _isOtaDownloading = false;
         }
     }
 

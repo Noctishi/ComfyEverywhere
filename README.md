@@ -12,7 +12,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Windows-WPF%20%2B%20.NET%208-0078D4?logo=windows&logoColor=white" alt="Windows .NET 8"/>
   <img src="https://img.shields.io/badge/Android-8.0%2B%20Compose-3DDC84?logo=android&logoColor=white" alt="Android 8.0+"/>
-  <img src="https://img.shields.io/badge/Version-v1.2.0-6352F6" alt="v1.2.0"/>
+  <img src="https://img.shields.io/badge/Version-v1.3.0-6352F6" alt="v1.3.0"/>
   <img src="https://img.shields.io/badge/License-MIT-blue" alt="MIT License"/>
 </p>
 
@@ -53,8 +53,11 @@
 - **完整画廊文件权限**：支持在画廊内 **新建文件夹、重命名文件/文件夹、单个或批量移动、删除**（支持多选批量管理与右键菜单）。
 - 严格零磁盘缓存，所有预览图均由内存流式解码。
 
-### 6. 多级目录式设置中心（Windows 端）
-- 采用自适应三栏分级目录视图（一级分类 → 二级子项 → 三级详情配置），自动填满宽屏余白、间距统一、层级清晰。
+### 6. 多级目录式设置中心 & 双端 OTA 在线更新
+- **三栏分级目录设置（Windows 端）**：采用自适应三栏分级目录视图（一级分类 → 二级子项 → 三级详情配置），自动填满宽屏余白、间距统一、层级清晰。
+- **Windows 安装版 + 双端 OTA 自动升级**：
+  - Windows 端以标准安装程序（`ComfyEverywhere-Setup-vX.Y.Z-x64.exe`）发布，支持桌面快捷方式、开始菜单与卸载程序。
+  - Windows 与 Android 双端均内置 **OTA 在线检测与一键升级**，启动时自动检测 GitHub Releases 新版本（支持关闭自动检测、手动检查、跳过指定版本，下载完成后软件内直接触发升级安装）。
 
 ---
 
@@ -69,9 +72,9 @@
 
 ## 📦 下载与快速开始
 
-前往本仓库 [**Releases**](../../releases) 页面下载最新 **`v1.2.0`** 双端客户端：
-- **Windows 桌面端**：下载 `ComfyEverywhere-Windows-v1.2.0-win-x64.zip`，解压后直接运行 `ComfyEverywhere.exe`（需已安装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) 及 WebView2 运行时）。
-- **Android 移动端**：下载 `ComfyEverywhere-Android-v1.2.0.apk` 安装至 Android 8.0 及以上设备。
+前往本仓库 [**Releases**](../../releases) 页面下载最新 **`v1.3.0`** 双端客户端：
+- **Windows 桌面端（安装版）**：下载 `ComfyEverywhere-Setup-v1.3.0-x64.exe`，双击按向导安装即可（后续新版本可在软件内直接 OTA 在线升级；需已安装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) 及 WebView2 运行时）。
+- **Android 移动端**：下载 `ComfyEverywhere-Android-v1.3.0.apk` 安装至 Android 8.0 及以上设备（后续新版本支持软件内直接 OTA 下载并唤起安装）。
 
 ### 搭配魔改版 LoRA 管理器使用
 - 桌面端首次进入「LoRA」页，点击右上角 **「✨ 安装魔改版」** 即可自动完成克隆、旧版备份与依赖安装；或手动安装仓库：[`Noctishi/ComfyUI-Lora-Manager-Enhanced`](https://github.com/Noctishi/ComfyUI-Lora-Manager-Enhanced)。
