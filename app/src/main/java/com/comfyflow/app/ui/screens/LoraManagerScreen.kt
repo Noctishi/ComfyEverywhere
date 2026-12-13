@@ -258,7 +258,27 @@ fun NativeLoraManagerScreen(
                     }
                 }
             }
-            LoraCategory.RECIPES -> Unit
+            LoraCategory.RECIPES -> {
+                val syntax = item.recipeSyntax
+                if (syntax.isBlank()) {
+                    onToast("该配方未包含可发送的 LoRA 语法")
+                } else when {
+                    loraTargetNodes.isEmpty() -> {
+                        onRefreshRegistry()
+                        onToast("当前工作流未检测到 LoRA 节点，请先在「应用」页打开含 Lora Loader (LoraManager) 的工作流")
+                    }
+                    loraTargetNodes.size == 1 -> {
+                        onSendLora(syntax, false, loraTargetNodes)
+                    }
+                    else -> {
+                        pendingNodeSelectAction = PendingNodeSelection(
+                            title = "选择接收配方 LoRA 的节点",
+                            candidates = loraTargetNodes,
+                            onConfirm = { chosen -> onSendLora(syntax, false, chosen) }
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -402,7 +422,7 @@ fun NativeLoraManagerScreen(
                 LoraCategory.LORAS -> loraTargetNodes.size
                 LoraCategory.CHECKPOINTS -> checkpointTargetNodes.size
                 LoraCategory.EMBEDDINGS -> textTargetNodes.size
-                LoraCategory.RECIPES -> 0
+                LoraCategory.RECIPES -> loraTargetNodes.size
             }
             val synced = targetCount > 0
             Surface(
@@ -1223,7 +1243,7 @@ private fun LoraDetailBottomSheet(
         LoraCategory.LORAS -> loraTargetNodes
         LoraCategory.CHECKPOINTS -> checkpointTargetNodes
         LoraCategory.EMBEDDINGS -> textTargetNodes
-        LoraCategory.RECIPES -> emptyList()
+        LoraCategory.RECIPES -> loraTargetNodes
     }
 
     val selectedNodeKeys = remember(item.id, relevantNodes) {
@@ -1235,6 +1255,7 @@ private fun LoraDetailBottomSheet(
     val previewSyntax = when (item.category) {
         LoraCategory.LORAS -> item.buildLoraSyntax(strength, if (useCustomClip) clipStrength else null)
         LoraCategory.EMBEDDINGS -> item.buildEmbeddingSyntax()
+        LoraCategory.RECIPES -> item.recipeSyntax.ifBlank { item.fileName }
         else -> item.fileName
     }
 
@@ -1520,7 +1541,7 @@ private fun LoraDetailBottomSheet(
                 .ifEmpty { relevantNodes.take(1) }
 
             when (item.category) {
-                LoraCategory.LORAS -> {
+                LoraCategory.LORAS, LoraCategory.RECIPES -> {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                         OutlinedButton(
                             onClick = {
@@ -1599,7 +1620,7 @@ private fun LoraDetailBottomSheet(
                         Text("发送词嵌入到提示词", color = Color.White, fontWeight = FontWeight.SemiBold)
                     }
                 }
-                LoraCategory.RECIPES -> Unit
+                else -> Unit
             }
         }
     }

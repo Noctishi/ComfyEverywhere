@@ -311,7 +311,9 @@ data class LoraModelItem(
     val tags: List<String>,
     val notes: String,
     val category: LoraCategory,
-    val triggerWordProfile: TriggerWordProfile? = null
+    val triggerWordProfile: TriggerWordProfile? = null,
+    val recipeSyntax: String = "",
+    val recipeLoraCount: Int = 0
 ) {
     fun buildLoraSyntax(strength: Float, clipStrength: Float? = null): String {
         val cleanName = if (folder.isNotBlank()) "$folder/$fileName" else fileName

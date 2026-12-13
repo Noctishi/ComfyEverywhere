@@ -465,6 +465,8 @@ public class LoraModelItem : INotifyPropertyChanged
     public List<string> TrainedWords { get; set; } = new();
     public List<string> Tags { get; set; } = new();
     public string Notes { get; set; } = "";
+    public string RecipeSyntax { get; set; } = "";
+    public int RecipeLoraCount { get; set; }
     public LoraCategory Category { get; set; } = LoraCategory.Loras;
     public TriggerWordProfile? TriggerWordProfile { get; set; }
 
@@ -472,7 +474,12 @@ public class LoraModelItem : INotifyPropertyChanged
     public string FavoriteGlyph => Favorite ? "★" : "☆";
 
     [JsonIgnore]
-    public string StrengthBadge => Category == LoraCategory.Loras ? $"×{FormatStrength(DefaultStrength)}" : "";
+    public string StrengthBadge => Category switch
+    {
+        LoraCategory.Loras => $"×{FormatStrength(DefaultStrength)}",
+        LoraCategory.Recipes when RecipeLoraCount > 0 => $"{RecipeLoraCount} LoRAs",
+        _ => ""
+    };
 
     [JsonIgnore]
     public string FileSizeLabel => FileSizeBytes <= 0 ? "" :

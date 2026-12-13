@@ -310,11 +310,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // ---- Native LoRA Manager Actions ----
 
     fun setLoraCategory(category: LoraCategory) {
-        val forceWeb = category == LoraCategory.RECIPES
         _loraState.update {
             it.copy(
                 category = category,
-                useWebViewMode = if (forceWeb) true else it.useWebViewMode,
                 isLoraSettingsOpen = false,
                 selectedFolder = null,
                 selectedBaseModel = null,
@@ -332,22 +330,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 errorMessage = null
             )
         }
-        if (!forceWeb) {
+        if (!_loraState.value.useWebViewMode) {
             reloadLoraBrowser(resetFilters = false)
         }
     }
 
     fun setLoraWebViewMode(useWeb: Boolean) {
-        val targetCategory = if (!useWeb && _loraState.value.category == LoraCategory.RECIPES) {
-            LoraCategory.LORAS
-        } else {
-            _loraState.value.category
-        }
         _loraState.update {
             it.copy(
                 useWebViewMode = useWeb,
-                isLoraSettingsOpen = false,
-                category = targetCategory
+                isLoraSettingsOpen = false
             )
         }
         if (!useWeb && _loraState.value.items.isEmpty()) {
@@ -476,7 +468,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         val category = _loraState.value.category
-        if (category == LoraCategory.RECIPES) return
 
         fetchLoraPage(reset = true)
         viewModelScope.launch {
@@ -508,7 +499,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun fetchLoraPage(reset: Boolean) {
         val profile = activeProfile.value ?: return
         val current = _loraState.value
-        if (current.category == LoraCategory.RECIPES) return
         if (!reset && (current.isLoading || current.isLoadingMore || !current.hasMore)) return
 
         val nextPage = if (reset) 1 else current.currentPage + 1
@@ -559,7 +549,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun triggerLoraScan() {
         val profile = activeProfile.value ?: return
         val category = _loraState.value.category
-        if (category == LoraCategory.RECIPES) return
         viewModelScope.launch {
             _loraState.update { it.copy(isScanning = true) }
             loraApiClient.triggerScan(profile, category)

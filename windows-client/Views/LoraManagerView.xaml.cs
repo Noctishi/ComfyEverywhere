@@ -134,7 +134,7 @@ public partial class LoraManagerView : UserControl
 
     private async Task LoadFoldersAndBaseModelsAsync()
     {
-        if (_profile == null || _category == LoraCategory.Recipes) return;
+        if (_profile == null) return;
         try
         {
             var foldersTask = _loraApi.FetchFoldersAsync(_profile, _category);
@@ -188,7 +188,7 @@ public partial class LoraManagerView : UserControl
 
     private async Task ReloadListAsync(bool reset)
     {
-        if (_profile == null || _category == LoraCategory.Recipes) return;
+        if (_profile == null) return;
         if (_isLoadingPage && !reset) return;
 
         _loadCts?.Cancel();
@@ -546,6 +546,15 @@ public partial class LoraManagerView : UserControl
                 await _loraApi.SendTextToWorkflowAsync(_profile, item.BuildEmbeddingSyntax(), textTargets, replaceMode);
                 ShowBubbleRequested?.Invoke($"已发送词嵌入：{item.ModelName}");
             }
+            else if (item.Category == LoraCategory.Recipes)
+            {
+                var loraTargets = targets.Where(n => n.SupportsLora).ToList();
+                if (loraTargets.Count == 0) loraTargets = _workflowNodes.Where(n => n.SupportsLora).ToList();
+                var syntax = await _loraApi.FetchRecipeSyntaxAsync(_profile, item);
+                await _loraApi.SendLoraToWorkflowAsync(_profile, syntax, replaceMode, loraTargets);
+                var modeLabel = replaceMode ? "替换" : "追加";
+                ShowBubbleRequested?.Invoke($"已{modeLabel}配方 LoRA：{item.ModelName}");
+            }
             else if (item.Category == LoraCategory.Checkpoints)
             {
                 var ckptNode = targets.FirstOrDefault(n => n.WidgetNames.Any(w => w.Contains("ckpt", StringComparison.OrdinalIgnoreCase) || w.Contains("unet", StringComparison.OrdinalIgnoreCase)))
@@ -739,11 +748,6 @@ public partial class LoraManagerView : UserControl
     {
         _isSettingsOverlay = false;
         _isWebViewMode = false;
-        if (_category == LoraCategory.Recipes)
-        {
-            _category = LoraCategory.Loras;
-            UpdateCategoryPills();
-        }
         WebPane.Visibility = Visibility.Collapsed;
         WebOverlayBar.Visibility = Visibility.Collapsed;
         NativePane.Visibility = Visibility.Visible;
@@ -770,12 +774,6 @@ public partial class LoraManagerView : UserControl
         if (!Enum.TryParse<LoraCategory>(tag, out var cat)) return;
         _category = cat;
         UpdateCategoryPills();
-
-        if (_category == LoraCategory.Recipes)
-        {
-            await ShowWebPaneAsync("loras/recipes", asSettingsOverlay: false);
-            return;
-        }
 
         if (_isWebViewMode)
         {
@@ -898,7 +896,7 @@ public partial class LoraManagerView : UserControl
 
     private async void Scan_Click(object sender, RoutedEventArgs e)
     {
-        if (_profile == null || _category == LoraCategory.Recipes) return;
+        if (_profile == null) return;
         ScanBtn.IsEnabled = false;
         ScanBtn.Content = "扫描中...";
         try

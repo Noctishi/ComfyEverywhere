@@ -372,7 +372,7 @@ class MainActivity : ComponentActivity() {
                                     useWebViewMode = loraState.useWebViewMode,
                                     onSelectCategory = { cat ->
                                         viewModel.setLoraCategory(cat)
-                                        if (cat == LoraCategory.RECIPES || loraState.useWebViewMode) {
+                                        if (loraState.useWebViewMode) {
                                             webController.navigateLoraSection(cat.apiPrefix)
                                         }
                                     },

@@ -39,40 +39,76 @@ public class LoraManagerService
         var qs = new List<string>
         {
             $"page={page}",
-            $"page_size={pageSize}",
-            $"sort_by={Uri.EscapeDataString(sortBy.ApiValue())}"
+            $"page_size={pageSize}"
         };
 
-        if (!string.IsNullOrWhiteSpace(folder))
+        string url;
+        if (category == LoraCategory.Recipes)
         {
-            qs.Add($"folder={Uri.EscapeDataString(folder)}");
-            qs.Add("recursive=true");
+            var recipeSort = sortBy switch
+            {
+                LoraSortOption.NameAsc => "name:asc",
+                LoraSortOption.NameDesc => "name:desc",
+                _ => "date"
+            };
+            qs.Add($"sort_by={Uri.EscapeDataString(recipeSort)}");
+            if (!string.IsNullOrWhiteSpace(folder))
+            {
+                qs.Add($"folder={Uri.EscapeDataString(folder)}");
+                qs.Add("recursive=true");
+            }
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                qs.Add($"search={Uri.EscapeDataString(search.Trim())}");
+                qs.Add("search_title=true");
+                qs.Add("search_tags=true");
+                qs.Add("search_lora_name=true");
+                qs.Add("search_prompt=true");
+            }
+            if (!string.IsNullOrWhiteSpace(baseModel))
+            {
+                qs.Add($"base_models={Uri.EscapeDataString(baseModel)}");
+            }
+            if (favoritesOnly)
+            {
+                qs.Add("favorite=true");
+            }
+            url = $"{baseUrl}/api/lm/recipes?{string.Join("&", qs)}";
         }
-        if (!string.IsNullOrWhiteSpace(search))
+        else
         {
-            qs.Add($"search={Uri.EscapeDataString(search.Trim())}");
-            qs.Add("search_filename=true");
-            qs.Add("search_modelname=true");
-            qs.Add("search_tags=true");
-            qs.Add("search_trigger_words=true");
-        }
-        if (!string.IsNullOrWhiteSpace(baseModel))
-        {
-            qs.Add($"base_model={Uri.EscapeDataString(baseModel)}");
-        }
-        if (favoritesOnly)
-        {
-            qs.Add("favorites_only=true");
+            qs.Add($"sort_by={Uri.EscapeDataString(sortBy.ApiValue())}");
+            if (!string.IsNullOrWhiteSpace(folder))
+            {
+                qs.Add($"folder={Uri.EscapeDataString(folder)}");
+                qs.Add("recursive=true");
+            }
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                qs.Add($"search={Uri.EscapeDataString(search.Trim())}");
+                qs.Add("search_filename=true");
+                qs.Add("search_modelname=true");
+                qs.Add("search_tags=true");
+                qs.Add("search_trigger_words=true");
+            }
+            if (!string.IsNullOrWhiteSpace(baseModel))
+            {
+                qs.Add($"base_model={Uri.EscapeDataString(baseModel)}");
+            }
+            if (favoritesOnly)
+            {
+                qs.Add("favorites_only=true");
+            }
+            url = $"{baseUrl}/api/lm/{category.ApiPrefix()}/list?{string.Join("&", qs)}";
         }
 
-        var url = $"{baseUrl}/api/lm/{category.ApiPrefix()}/list?{string.Join("&", qs)}";
         using var resp = await client.GetAsync(url, ct);
         if (!resp.IsSuccessStatusCode)
         {
             var code = (int)resp.StatusCode;
             throw new InvalidOperationException(code == 404
                 ? "未找到 ComfyUI-Lora-Manager API，请确认服务端已安装最新插件"
-                : $"加载模型列表失败 (HTTP {code})");
+                : $"加载列表失败 (HTTP {code})");
         }
 
         var body = await resp.Content.ReadAsStringAsync(ct);
@@ -86,7 +122,11 @@ public class LoraManagerService
             foreach (var el in arr.EnumerateArray())
             {
                 if (el.ValueKind == JsonValueKind.Object)
-                    items.Add(ParseModelItem(baseUrl, category, el, idx++));
+                {
+                    items.Add(category == LoraCategory.Recipes
+                        ? ParseRecipeItem(baseUrl, el, idx++)
+                        : ParseModelItem(baseUrl, category, el, idx++));
+                }
             }
         }
 
@@ -445,12 +485,44 @@ public class LoraManagerService
     {
         var baseUrl = ConfigStore.NormalizeUrl(profile.BaseUrl);
         using var client = _comfyApi.CreateHttpClient(profile, 12);
-        var payload = JsonSerializer.Serialize(new { file_path = item.FilePath, favorite = newFavorite });
-        using var resp = await client.PostAsync(
+        if (item.Category == LoraCategory.Recipes)
+        {
+            var payload = JsonSerializer.Serialize(new { favorite = newFavorite });
+            using var resp = await client.PutAsync(
+                $"{baseUrl}/api/lm/recipe/{Uri.EscapeDataString(item.Id)}/update",
+                new StringContent(payload, Encoding.UTF8, "application/json"), ct);
+            if (!resp.IsSuccessStatusCode)
+                throw new InvalidOperationException($"更新配方收藏失败 HTTP {(int)resp.StatusCode}");
+            return;
+        }
+        var modelPayload = JsonSerializer.Serialize(new { file_path = item.FilePath, favorite = newFavorite });
+        using var modelResp = await client.PostAsync(
             $"{baseUrl}/api/lm/{item.Category.ApiPrefix()}/save-metadata",
-            new StringContent(payload, Encoding.UTF8, "application/json"), ct);
-        if (!resp.IsSuccessStatusCode)
-            throw new InvalidOperationException($"更新收藏失败 HTTP {(int)resp.StatusCode}");
+            new StringContent(modelPayload, Encoding.UTF8, "application/json"), ct);
+        if (!modelResp.IsSuccessStatusCode)
+            throw new InvalidOperationException($"更新收藏失败 HTTP {(int)modelResp.StatusCode}");
+    }
+
+    public async Task<string> FetchRecipeSyntaxAsync(ServerProfile profile, LoraModelItem recipe, CancellationToken ct = default)
+    {
+        var baseUrl = ConfigStore.NormalizeUrl(profile.BaseUrl);
+        using var client = _comfyApi.CreateHttpClient(profile, 12);
+        try
+        {
+            using var resp = await client.GetAsync($"{baseUrl}/api/lm/recipe/{Uri.EscapeDataString(recipe.Id)}/syntax", ct);
+            if (resp.IsSuccessStatusCode)
+            {
+                var body = await resp.Content.ReadAsStringAsync(ct);
+                using var doc = JsonDocument.Parse(body);
+                var syn = ComfyApiService.GetString(doc.RootElement, "syntax");
+                if (!string.IsNullOrWhiteSpace(syn)) return syn.Trim();
+            }
+        }
+        catch { }
+
+        if (!string.IsNullOrWhiteSpace(recipe.RecipeSyntax))
+            return recipe.RecipeSyntax.Trim();
+        throw new InvalidOperationException("该配方未包含可发送的 LoRA 语法");
     }
 
     public async Task<List<WorkflowTargetNode>> FetchWorkflowRegistryAsync(ServerProfile profile, CancellationToken ct = default)
@@ -673,6 +745,105 @@ public class LoraManagerService
         }
         catch { }
         return true;
+    }
+
+    private static LoraModelItem ParseRecipeItem(string baseUrl, JsonElement obj, int idx)
+    {
+        var id = ComfyApiService.GetString(obj, "id") ?? $"recipe_{idx}";
+        var title = ComfyApiService.GetString(obj, "title");
+        if (string.IsNullOrWhiteSpace(title)) title = $"Recipe #{idx + 1}";
+        var filePath = ComfyApiService.GetString(obj, "file_path") ?? "";
+        var folder = ComfyApiService.GetString(obj, "folder") ?? "";
+        var baseModel = ComfyApiService.GetString(obj, "base_model") ?? "";
+        var lorasStack = ComfyApiService.GetString(obj, "loras_stack") ?? "";
+
+        var rawPreview = ComfyApiService.GetString(obj, "file_url") ?? ComfyApiService.GetString(obj, "preview_url") ?? "";
+        string previewUrl = "";
+        if (!string.IsNullOrWhiteSpace(rawPreview))
+        {
+            if (rawPreview.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                rawPreview.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                previewUrl = rawPreview;
+            else if (rawPreview.StartsWith('/'))
+                previewUrl = baseUrl + rawPreview;
+            else
+                previewUrl = $"{baseUrl}/{rawPreview}";
+        }
+
+        var tags = new List<string>();
+        if (obj.TryGetProperty("tags", out var tagsArr) && tagsArr.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var t in tagsArr.EnumerateArray())
+                if (t.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(t.GetString()))
+                    tags.Add(t.GetString()!);
+        }
+
+        var loraLines = new List<string>();
+        int loraCount = 0;
+        if (obj.TryGetProperty("loras", out var lorasArr) && lorasArr.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var l in lorasArr.EnumerateArray())
+            {
+                if (l.ValueKind != JsonValueKind.Object) continue;
+                loraCount++;
+                var ln = ComfyApiService.GetString(l, "modelName");
+                if (string.IsNullOrWhiteSpace(ln)) ln = ComfyApiService.GetString(l, "file_name") ?? "LoRA";
+                var strVal = l.TryGetProperty("strength", out var sEl) && sEl.TryGetDouble(out var d) ? d : 1.0;
+                loraLines.Add($"• {ln} (×{strVal:0.##})");
+            }
+        }
+
+        var prompts = new List<string>();
+        var noteParts = new List<string>();
+        if (obj.TryGetProperty("checkpoint", out var ckptEl) && ckptEl.ValueKind == JsonValueKind.Object)
+        {
+            var ckptName = ComfyApiService.GetString(ckptEl, "name") ?? ComfyApiService.GetString(ckptEl, "file_name");
+            if (!string.IsNullOrWhiteSpace(ckptName)) noteParts.Add($"基础模型：{ckptName}");
+        }
+        if (obj.TryGetProperty("gen_params", out var gpEl) && gpEl.ValueKind == JsonValueKind.Object)
+        {
+            var prompt = ComfyApiService.GetString(gpEl, "prompt");
+            if (!string.IsNullOrWhiteSpace(prompt)) prompts.Add(prompt.Trim());
+
+            var paramSummary = new List<string>();
+            var sampler = ComfyApiService.GetString(gpEl, "sampler");
+            var steps = ComfyApiService.GetPrimitiveAsString(gpEl, "steps");
+            var cfg = ComfyApiService.GetPrimitiveAsString(gpEl, "cfg_scale");
+            var size = ComfyApiService.GetString(gpEl, "size");
+            var seed = ComfyApiService.GetPrimitiveAsString(gpEl, "seed");
+            if (!string.IsNullOrWhiteSpace(sampler)) paramSummary.Add($"采样器: {sampler}");
+            if (!string.IsNullOrWhiteSpace(steps)) paramSummary.Add($"步数: {steps}");
+            if (!string.IsNullOrWhiteSpace(cfg)) paramSummary.Add($"CFG: {cfg}");
+            if (!string.IsNullOrWhiteSpace(size)) paramSummary.Add($"尺寸: {size}");
+            if (!string.IsNullOrWhiteSpace(seed)) paramSummary.Add($"种子: {seed}");
+            if (paramSummary.Count > 0) noteParts.Add(string.Join("  |  ", paramSummary));
+
+            var neg = ComfyApiService.GetString(gpEl, "negative_prompt");
+            if (!string.IsNullOrWhiteSpace(neg)) noteParts.Add($"反向提示词：{neg.Trim()}");
+        }
+        if (loraLines.Count > 0)
+            noteParts.Add("包含 LoRA：\n" + string.Join("\n", loraLines));
+
+        bool fav = obj.TryGetProperty("favorite", out var favEl) && favEl.ValueKind == JsonValueKind.True;
+
+        return new LoraModelItem
+        {
+            Id = id,
+            ModelName = title,
+            FileName = title,
+            FilePath = filePath,
+            Folder = folder,
+            PreviewUrl = previewUrl,
+            BaseModel = baseModel,
+            SubType = loraCount > 0 ? $"{loraCount} LoRAs" : "Recipe",
+            Favorite = fav,
+            TrainedWords = prompts,
+            Tags = tags,
+            Notes = string.Join("\n\n", noteParts),
+            RecipeSyntax = lorasStack,
+            RecipeLoraCount = loraCount,
+            Category = LoraCategory.Recipes
+        };
     }
 
     private static LoraModelItem ParseModelItem(string baseUrl, LoraCategory category, JsonElement obj, int idx)

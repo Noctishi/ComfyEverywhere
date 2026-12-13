@@ -60,27 +60,59 @@ class LoraManagerApiClient(
         val baseUrl = profile.baseUrl.trimEnd('/')
         val client = comfyApiClient.buildOkHttpClient(profile, timeoutSeconds = 18L)
         try {
-            val uriBuilder = Uri.parse("$baseUrl/api/lm/${category.apiPrefix}/list").buildUpon()
-                .appendQueryParameter("page", page.toString())
-                .appendQueryParameter("page_size", pageSize.toString())
-                .appendQueryParameter("sort_by", sortBy.apiValue)
-
-            if (!folder.isNullOrBlank()) {
-                uriBuilder.appendQueryParameter("folder", folder)
-                uriBuilder.appendQueryParameter("recursive", "true")
-            }
-            if (search.isNotBlank()) {
-                uriBuilder.appendQueryParameter("search", search.trim())
-                uriBuilder.appendQueryParameter("search_filename", "true")
-                uriBuilder.appendQueryParameter("search_modelname", "true")
-                uriBuilder.appendQueryParameter("search_tags", "true")
-                uriBuilder.appendQueryParameter("search_trigger_words", "true")
-            }
-            if (!baseModel.isNullOrBlank()) {
-                uriBuilder.appendQueryParameter("base_model", baseModel)
-            }
-            if (favoritesOnly) {
-                uriBuilder.appendQueryParameter("favorites_only", "true")
+            val uriBuilder = if (category == LoraCategory.RECIPES) {
+                val recipeSort = when (sortBy) {
+                    LoraSortOption.NAME_ASC -> "name:asc"
+                    LoraSortOption.NAME_DESC -> "name:desc"
+                    else -> "date"
+                }
+                Uri.parse("$baseUrl/api/lm/recipes").buildUpon()
+                    .appendQueryParameter("page", page.toString())
+                    .appendQueryParameter("page_size", pageSize.toString())
+                    .appendQueryParameter("sort_by", recipeSort)
+                    .apply {
+                        if (!folder.isNullOrBlank()) {
+                            appendQueryParameter("folder", folder)
+                            appendQueryParameter("recursive", "true")
+                        }
+                        if (search.isNotBlank()) {
+                            appendQueryParameter("search", search.trim())
+                            appendQueryParameter("search_title", "true")
+                            appendQueryParameter("search_tags", "true")
+                            appendQueryParameter("search_lora_name", "true")
+                            appendQueryParameter("search_prompt", "true")
+                        }
+                        if (!baseModel.isNullOrBlank()) {
+                            appendQueryParameter("base_models", baseModel)
+                        }
+                        if (favoritesOnly) {
+                            appendQueryParameter("favorite", "true")
+                        }
+                    }
+            } else {
+                Uri.parse("$baseUrl/api/lm/${category.apiPrefix}/list").buildUpon()
+                    .appendQueryParameter("page", page.toString())
+                    .appendQueryParameter("page_size", pageSize.toString())
+                    .appendQueryParameter("sort_by", sortBy.apiValue)
+                    .apply {
+                        if (!folder.isNullOrBlank()) {
+                            appendQueryParameter("folder", folder)
+                            appendQueryParameter("recursive", "true")
+                        }
+                        if (search.isNotBlank()) {
+                            appendQueryParameter("search", search.trim())
+                            appendQueryParameter("search_filename", "true")
+                            appendQueryParameter("search_modelname", "true")
+                            appendQueryParameter("search_tags", "true")
+                            appendQueryParameter("search_trigger_words", "true")
+                        }
+                        if (!baseModel.isNullOrBlank()) {
+                            appendQueryParameter("base_model", baseModel)
+                        }
+                        if (favoritesOnly) {
+                            appendQueryParameter("favorites_only", "true")
+                        }
+                    }
             }
 
             val req = Request.Builder().url(uriBuilder.build().toString()).get().build()
@@ -89,7 +121,7 @@ class LoraManagerApiClient(
                     val hint = if (resp.code == 404) {
                         "未找到 ComfyUI-Lora-Manager API，请确认已安装最新插件"
                     } else {
-                        "加载模型列表失败 (HTTP ${resp.code})"
+                        "加载列表失败 (HTTP ${resp.code})"
                     }
                     return@withContext Result.failure(IllegalStateException(hint))
                 }
@@ -103,7 +135,11 @@ class LoraManagerApiClient(
 
                 val parsed = itemsArr.mapIndexedNotNull { index, el ->
                     val obj = el as? JsonObject ?: return@mapIndexedNotNull null
-                    parseModelItem(baseUrl, category, obj, index)
+                    if (category == LoraCategory.RECIPES) {
+                        parseRecipeItem(baseUrl, obj, index)
+                    } else {
+                        parseModelItem(baseUrl, category, obj, index)
+                    }
                 }
 
                 Result.success(
@@ -429,6 +465,17 @@ class LoraManagerApiClient(
         val baseUrl = profile.baseUrl.trimEnd('/')
         val client = comfyApiClient.buildOkHttpClient(profile, timeoutSeconds = 12L)
         try {
+            if (item.category == LoraCategory.RECIPES) {
+                val payload = buildJsonObject { put("favorite", newFavorite) }.toString()
+                val req = Request.Builder()
+                    .url("$baseUrl/api/lm/recipe/${URLEncoder.encode(item.id, "UTF-8")}/update")
+                    .put(payload.toRequestBody(jsonMediaType))
+                    .build()
+                client.newCall(req).execute().use { resp ->
+                    if (resp.isSuccessful) return@withContext Result.success(true)
+                    return@withContext Result.failure(IllegalStateException("更新配方收藏失败 HTTP ${resp.code}"))
+                }
+            }
             val payload = buildJsonObject {
                 put("file_path", item.filePath)
                 put("favorite", newFavorite)
@@ -656,6 +703,102 @@ class LoraManagerApiClient(
                 }
             )
         }
+    }
+
+    private fun parseRecipeItem(
+        baseUrl: String,
+        obj: JsonObject,
+        fallbackIndex: Int
+    ): LoraModelItem {
+        val id = obj["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: "recipe_$fallbackIndex"
+        val title = obj["title"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: "Recipe #${fallbackIndex + 1}"
+        val filePath = obj["file_path"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val folder = obj["folder"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val baseModel = obj["base_model"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val rawPreview = obj["file_url"]?.jsonPrimitive?.contentOrNull
+            ?: obj["preview_url"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val fullPreviewUrl = when {
+            rawPreview.isBlank() -> ""
+            rawPreview.startsWith("http://", true) || rawPreview.startsWith("https://", true) -> rawPreview
+            rawPreview.startsWith("/") -> "$baseUrl$rawPreview"
+            else -> "$baseUrl/$rawPreview"
+        }
+        val favorite = obj["favorite"]?.jsonPrimitive?.booleanOrNull ?: false
+        val tags = (obj["tags"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull }.orEmpty()
+
+        val lorasArr = obj["loras"] as? JsonArray
+        val loraLines = mutableListOf<String>()
+        val syntaxTokens = mutableListOf<String>()
+        var loraCount = 0
+        lorasArr?.forEach { el ->
+            val lObj = el as? JsonObject ?: return@forEach
+            loraCount++
+            val fn = lObj["file_name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val mn = lObj["modelName"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: fn
+            val strVal = lObj["strength"]?.jsonPrimitive?.floatOrNull ?: 1.0f
+            val strFmt = LoraModelItem.formatStrength(strVal)
+            loraLines.add("• $mn (×$strFmt)")
+
+            val localPath = lObj["localPath"]?.jsonPrimitive?.contentOrNull.orEmpty().replace('\\', '/')
+            val relName = if (localPath.contains("/loras/", ignoreCase = true)) {
+                localPath.substringAfter("/loras/").substringBeforeLast('.')
+            } else fn
+            if (relName.isNotBlank()) {
+                syntaxTokens.add("<lora:$relName:$strFmt>")
+            }
+        }
+        val recipeSyntax = syntaxTokens.joinToString(" ").ifBlank {
+            obj["loras_stack"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        }
+
+        val prompts = mutableListOf<String>()
+        val noteParts = mutableListOf<String>()
+        (obj["checkpoint"] as? JsonObject)?.let { ckpt ->
+            val ckptName = ckpt["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                ?: ckpt["file_name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            if (ckptName.isNotBlank()) noteParts.add("基础模型：$ckptName")
+        }
+        (obj["gen_params"] as? JsonObject)?.let { gp ->
+            gp["prompt"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }?.let {
+                prompts.add(it)
+            }
+            val paramList = buildList {
+                gp["sampler"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { add("采样器: $it") }
+                gp["steps"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { add("步数: $it") }
+                gp["cfg_scale"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { add("CFG: $it") }
+                gp["size"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { add("尺寸: $it") }
+                gp["seed"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { add("种子: $it") }
+            }
+            if (paramList.isNotEmpty()) noteParts.add(paramList.joinToString(" | "))
+            gp["negative_prompt"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }?.let {
+                noteParts.add("反向提示词：$it")
+            }
+        }
+        if (loraLines.isNotEmpty()) {
+            noteParts.add("包含 LoRA：\n${loraLines.joinToString("\n")}")
+        }
+
+        return LoraModelItem(
+            id = id,
+            modelName = title,
+            fileName = title,
+            filePath = filePath,
+            folder = folder,
+            previewUrl = fullPreviewUrl,
+            baseModel = baseModel,
+            subType = if (loraCount > 0) "$loraCount LoRAs" else "Recipe",
+            favorite = favorite,
+            usageCount = 0,
+            fileSizeBytes = 0L,
+            defaultStrength = 1.0f,
+            defaultClipStrength = null,
+            trainedWords = prompts,
+            tags = tags,
+            notes = noteParts.joinToString("\n\n"),
+            category = LoraCategory.RECIPES,
+            recipeSyntax = recipeSyntax,
+            recipeLoraCount = loraCount
+        )
     }
 
     private fun parseModelItem(
