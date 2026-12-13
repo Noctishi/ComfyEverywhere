@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -24,6 +25,13 @@ public partial class BackendView : UserControl
     private readonly LocalBackendService _backend;
     private readonly PluginManagerService _plugins;
     private readonly DispatcherTimer _statusPollTimer;
+    private readonly DispatcherTimer _logFlushTimer;
+    private readonly ConcurrentQueue<string> _pendingBackendLogs = new();
+    private readonly ConcurrentQueue<string> _pendingShellLogs = new();
+    private readonly Queue<string> _visibleBackendLines = new();
+    private const int MaxVisibleLogLines = 900;
+    private static readonly Regex AnsiEscapeRegex = new(@"\x1B\[[0-9;?]*[ -/]*[@-~]", RegexOptions.Compiled);
+    private bool _backendLogDirty;
 
     private BackendBuildInfo _buildInfo = new();
     private CancellationTokenSource? _diskCalcCts;
@@ -51,15 +59,30 @@ public partial class BackendView : UserControl
         _backend = backend;
         _plugins = plugins;
 
-        _backend.StatusChanged += () => Dispatcher.BeginInvoke(RefreshRuntimeStatusUi);
-        _backend.LogReceived += (line, _) => Dispatcher.BeginInvoke(() => AppendBackendLogLine(line));
+        _backend.StatusChanged += () => Dispatcher.BeginInvoke(DispatcherPriority.Background, RefreshRuntimeStatusUi);
+        _backend.LogReceived += (line, _) =>
+        {
+            var clean = StripAnsi(line);
+            _pendingBackendLogs.Enqueue(clean);
+            _backendLogDirty = true;
+        };
 
-        _statusPollTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        _logFlushTimer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromMilliseconds(120)
+        };
+        _logFlushTimer.Tick += (_, _) => FlushPendingLogs();
+        _logFlushTimer.Start();
+
+        _statusPollTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(5) };
         _statusPollTimer.Tick += async (_, _) =>
         {
-            var cfg = _config.Data.Settings.BackendConfig;
-            var port = LocalBackendService.ExtractPortFromArgs(cfg.LaunchArgs, cfg.Port);
-            await _backend.ProbePortAsync(port);
+            if (!_backend.IsManagedRunning || _backend.IsStarting)
+            {
+                var cfg = _config.Data.Settings.BackendConfig;
+                var port = LocalBackendService.ExtractPortFromArgs(cfg.LaunchArgs, cfg.Port);
+                await _backend.ProbePortAsync(port);
+            }
             RefreshRuntimeStatusUi();
         };
         _statusPollTimer.Start();
@@ -76,6 +99,8 @@ public partial class BackendView : UserControl
         var port = LocalBackendService.ExtractPortFromArgs(cfg.LaunchArgs, cfg.Port);
         await _backend.ProbePortAsync(port);
         RefreshRuntimeStatusUi();
+        if (TerminalPanel.Visibility == Visibility.Visible)
+            SyncBackendLogBoxNow();
 
         if (!_overviewLoadedOnce)
         {
@@ -224,17 +249,88 @@ public partial class BackendView : UserControl
         return $"{Math.Max(1, ts.Seconds)} 秒";
     }
 
-    private void AppendBackendLogLine(string line)
+    private static string StripAnsi(string raw)
     {
-        if (BackendLogBox.Text.Length > 180_000)
+        if (string.IsNullOrEmpty(raw)) return "";
+        return raw.IndexOf('\x1B') >= 0 ? AnsiEscapeRegex.Replace(raw, "") : raw;
+    }
+
+    private void FlushPendingLogs()
+    {
+        // 1. Flush backend logs in ONE batched UI update (never starves mouse/keyboard input!)
+        if (_backendLogDirty)
         {
-            BackendLogBox.Text = BackendLogBox.Text[^100_000..];
+            var batch = new StringBuilder();
+            int drained = 0;
+            bool overflowed = false;
+            while (_pendingBackendLogs.TryDequeue(out var line))
+            {
+                _visibleBackendLines.Enqueue(line);
+                if (_visibleBackendLines.Count > MaxVisibleLogLines)
+                {
+                    _visibleBackendLines.Dequeue();
+                    overflowed = true;
+                }
+                batch.AppendLine(line);
+                drained++;
+            }
+            _backendLogDirty = !_pendingBackendLogs.IsEmpty;
+
+            if (drained > 0 && IsVisible && TerminalPanel.Visibility == Visibility.Visible && BackendLogBox.Visibility == Visibility.Visible)
+            {
+                if (overflowed || BackendLogBox.Text.Length > 120_000)
+                {
+                    BackendLogBox.Text = string.Join(Environment.NewLine, _visibleBackendLines) + Environment.NewLine;
+                }
+                else
+                {
+                    BackendLogBox.AppendText(batch.ToString());
+                }
+                if (AutoScrollCheck.IsChecked == true)
+                {
+                    BackendLogBox.ScrollToEnd();
+                }
+            }
         }
-        BackendLogBox.AppendText(line + Environment.NewLine);
+
+        // 2. Flush interactive venv shell logs in ONE batched UI update
+        if (!_pendingShellLogs.IsEmpty)
+        {
+            var sb = new StringBuilder();
+            while (_pendingShellLogs.TryDequeue(out var line))
+                sb.AppendLine(line);
+            if (sb.Length > 0)
+            {
+                if (VenvShellOutputBox.Text.Length > 120_000)
+                    VenvShellOutputBox.Text = VenvShellOutputBox.Text[^60_000..];
+                VenvShellOutputBox.AppendText(sb.ToString());
+                if (AutoScrollCheck.IsChecked == true)
+                    VenvShellOutputBox.ScrollToEnd();
+            }
+        }
+    }
+
+    private void SyncBackendLogBoxNow()
+    {
+        while (_pendingBackendLogs.TryDequeue(out var line))
+        {
+            _visibleBackendLines.Enqueue(line);
+            if (_visibleBackendLines.Count > MaxVisibleLogLines)
+                _visibleBackendLines.Dequeue();
+        }
+        _backendLogDirty = false;
+        if (_visibleBackendLines.Count == 0)
+        {
+            var buffered = _backend.GetBufferedLogs();
+            var start = Math.Max(0, buffered.Count - MaxVisibleLogLines);
+            for (int i = start; i < buffered.Count; i++)
+                _visibleBackendLines.Enqueue(StripAnsi(buffered[i].Text));
+        }
+        BackendLogBox.Text = _visibleBackendLines.Count > 0
+            ? string.Join(Environment.NewLine, _visibleBackendLines) + Environment.NewLine
+            : "";
         if (AutoScrollCheck.IsChecked == true)
-        {
             BackendLogBox.ScrollToEnd();
-        }
     }
 
     private async void StartStopBtn_Click(object sender, RoutedEventArgs e)
@@ -297,14 +393,9 @@ public partial class BackendView : UserControl
         TabArgsBtn.Style = tab == "Args" ? active : normal;
         TabTerminalBtn.Style = tab == "Terminal" ? active : normal;
 
-        if (tab == "Terminal" && string.IsNullOrEmpty(BackendLogBox.Text))
+        if (tab == "Terminal")
         {
-            var logs = _backend.GetBufferedLogs();
-            if (logs.Count > 0)
-            {
-                BackendLogBox.Text = string.Join(Environment.NewLine, logs.Select(l => l.Text)) + Environment.NewLine;
-                BackendLogBox.ScrollToEnd();
-            }
+            SyncBackendLogBoxNow();
         }
     }
 
@@ -997,6 +1088,8 @@ public partial class BackendView : UserControl
         if (BackendLogBox.Visibility == Visibility.Visible)
         {
             _backend.ClearLogs();
+            while (_pendingBackendLogs.TryDequeue(out _)) { }
+            _visibleBackendLines.Clear();
             BackendLogBox.Clear();
         }
         else
@@ -1078,13 +1171,10 @@ public partial class BackendView : UserControl
             var code = await _backend.RunVenvCommandAsync(
                 _config.Data.Settings.BackendConfig,
                 cmd,
-                (line, _) => Dispatcher.BeginInvoke(() =>
-                {
-                    VenvShellOutputBox.AppendText(line + Environment.NewLine);
-                    if (AutoScrollCheck.IsChecked == true) VenvShellOutputBox.ScrollToEnd();
-                }),
+                (line, _) => _pendingShellLogs.Enqueue(StripAnsi(line)),
                 _shellCts.Token);
 
+            FlushPendingLogs();
             VenvShellOutputBox.AppendText($"[退出码: {code}]{Environment.NewLine}{Environment.NewLine}");
             VenvShellOutputBox.ScrollToEnd();
         }

@@ -582,7 +582,7 @@
 
                     <!-- Backend Logs Output -->
                     <TextBox x:Name="BackendLogBox" Grid.Row="1" IsReadOnly="True" AcceptsReturn="True"
-                             TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                             TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
                              Background="#0C0F18" Foreground="#E2E8F0" BorderThickness="0"
                              FontFamily="Consolas" FontSize="12.5" Padding="16,12" />
 
