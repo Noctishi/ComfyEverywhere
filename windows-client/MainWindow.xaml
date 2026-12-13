@@ -249,17 +249,21 @@
 
         <!-- Right-Edge Lightweight Floating Chat Bubble Notification (Never blocks buttons!) -->
         <Border x:Name="BubbleToast" Visibility="Collapsed" IsHitTestVisible="False"
-                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,18,0" MaxWidth="320"
+                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,18,0" MaxWidth="360"
                 Background="{DynamicResource BubbleBgBrush}" BorderBrush="{DynamicResource AccentPrimaryBrush}"
                 BorderThickness="1.2" CornerRadius="16,16,4,16" Padding="14,10">
             <Border.Effect>
                 <DropShadowEffect Color="#000000" BlurRadius="18" ShadowDepth="4" Opacity="0.45" />
             </Border.Effect>
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <Ellipse Width="8" Height="8" Fill="{DynamicResource AccentCyanBrush}" Margin="0,0,9,0" VerticalAlignment="Center" />
-                <TextBlock x:Name="BubbleToastText" TextWrapping="Wrap" FontSize="12.5" FontWeight="SemiBold"
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Ellipse Grid.Column="0" Width="8" Height="8" Fill="{DynamicResource AccentCyanBrush}" Margin="0,0,9,0" VerticalAlignment="Center" />
+                <TextBlock x:Name="BubbleToastText" Grid.Column="1" TextWrapping="Wrap" FontSize="12.5" FontWeight="SemiBold"
                            Foreground="{DynamicResource TextPrimaryBrush}" />
-            </StackPanel>
+            </Grid>
         </Border>
     </Grid>
 </Window>

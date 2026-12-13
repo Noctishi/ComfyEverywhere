@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit
 data class AppUpdateInfo(
     val success: Boolean,
     val hasUpdate: Boolean = false,
-    val currentVersion: String = "1.3.0",
+    val currentVersion: String = "1.3.2",
     val latestVersion: String = "",
     val releaseName: String = "",
     val releaseNotes: String = "",
@@ -36,11 +36,26 @@ data class AppUpdateInfo(
 }
 
 object AppUpdateService {
-    private const val LATEST_RELEASE_API = "https://api.github.com/repos/Noctishi/ComfyEverywhere/releases/latest"
+    private const val REPO = "Noctishi/ComfyEverywhere"
+    private const val LATEST_RELEASE_API = "https://api.github.com/repos/$REPO/releases/latest"
+    private const val LATEST_RELEASE_WEB = "https://github.com/$REPO/releases/latest"
+
+    private val MANIFEST_FALLBACK_URLS = listOf(
+        "https://raw.githubusercontent.com/$REPO/main/version.json",
+        "https://cdn.jsdelivr.net/gh/$REPO@main/version.json",
+        "https://gh-proxy.com/https://raw.githubusercontent.com/$REPO/main/version.json"
+    )
 
     private val apiClient = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
+        .build()
+
+    private val noRedirectClient = OkHttpClient.Builder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(12, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
         .build()
 
     private val downloadClient = OkHttpClient.Builder()
@@ -52,9 +67,9 @@ object AppUpdateService {
     fun getCurrentVersionName(context: Context): String {
         return try {
             val info = context.packageManager.getPackageInfo(context.packageName, 0)
-            info.versionName ?: "1.3.0"
+            info.versionName ?: "1.3.2"
         } catch (_: Throwable) {
-            "1.3.0"
+            "1.3.2"
         }
     }
 
@@ -79,6 +94,9 @@ object AppUpdateService {
 
     suspend fun checkForUpdate(context: Context): AppUpdateInfo = withContext(Dispatchers.IO) {
         val currentVer = getCurrentVersionName(context)
+        var lastErr: String? = null
+
+        // Tier 1: GitHub Releases API
         try {
             val req = Request.Builder()
                 .url(LATEST_RELEASE_API)
@@ -87,57 +105,136 @@ object AppUpdateService {
                 .build()
 
             apiClient.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) {
-                    return@withContext AppUpdateInfo(
-                        success = false,
+                if (resp.isSuccessful) {
+                    val bodyStr = resp.body?.string().orEmpty()
+                    return@withContext parseGitHubApiRelease(bodyStr, currentVer)
+                }
+                lastErr = "GitHub API HTTP ${resp.code}"
+            }
+        } catch (t: Throwable) {
+            lastErr = t.message
+        }
+
+        // Tier 2: Static version.json manifest (raw GitHub / jsDelivr CDN / gh-proxy — ZERO rate limit!)
+        tryCheckViaManifest(currentVer)?.let { return@withContext it }
+
+        // Tier 3: GitHub web /releases/latest 302 redirect (ZERO rate limit!)
+        tryCheckViaWebRedirect(currentVer)?.let { return@withContext it }
+
+        AppUpdateInfo(
+            success = false,
+            currentVersion = currentVer,
+            errorMessage = "检测更新失败（${lastErr ?: "网络异常"}），请检查网络或代理设置"
+        )
+    }
+
+    private fun parseGitHubApiRelease(bodyStr: String, currentVer: String): AppUpdateInfo {
+        val json = JSONObject(bodyStr)
+        val tag = json.optString("tag_name", "").trim()
+        val latestVer = tag.removePrefix("v").removePrefix("V")
+        val relName = json.optString("name", "ComfyEverywhere v$latestVer")
+        val notes = json.optString("body", "").trim().ifBlank { "包含新功能与体验优化。" }
+        val htmlUrl = json.optString("html_url", "https://github.com/$REPO/releases")
+
+        var apkName = ""
+        var apkUrl = ""
+        var apkSize = 0L
+        val assets = json.optJSONArray("assets")
+        if (assets != null) {
+            for (i in 0 until assets.length()) {
+                val a = assets.optJSONObject(i) ?: continue
+                val name = a.optString("name", "")
+                if (name.endsWith(".apk", ignoreCase = true)) {
+                    apkName = name
+                    apkUrl = a.optString("browser_download_url", "")
+                    apkSize = a.optLong("size", 0L)
+                    break
+                }
+            }
+        }
+
+        return AppUpdateInfo(
+            success = true,
+            hasUpdate = isNewerVersion(latestVer, currentVer),
+            currentVersion = currentVer,
+            latestVersion = latestVer.ifBlank { currentVer },
+            releaseName = relName,
+            releaseNotes = notes,
+            releasePageUrl = htmlUrl,
+            apkName = apkName,
+            apkDownloadUrl = apkUrl,
+            apkSizeBytes = apkSize
+        )
+    }
+
+    private fun tryCheckViaManifest(currentVer: String): AppUpdateInfo? {
+        for (url in MANIFEST_FALLBACK_URLS) {
+            try {
+                val req = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", "ComfyEverywhere-Android/$currentVer")
+                    .build()
+                apiClient.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@use
+                    val json = JSONObject(resp.body?.string().orEmpty())
+                    val latestVer = json.optString("version", "").trim().removePrefix("v").removePrefix("V")
+                    if (latestVer.isBlank()) return@use
+                    val tag = json.optString("tag", "v$latestVer").ifBlank { "v$latestVer" }
+                    val relName = json.optString("name", "ComfyEverywhere v$latestVer")
+                    val notes = json.optString("notes", "").trim().ifBlank { "包含新功能与体验优化。" }
+                    val relUrl = json.optString("release_url", "https://github.com/$REPO/releases/tag/$tag")
+                    val apkName = json.optString("android_apk_name", "ComfyEverywhere-Android-v$latestVer.apk")
+                    val apkUrl = json.optString(
+                        "android_apk_url",
+                        "https://github.com/$REPO/releases/download/$tag/$apkName"
+                    )
+                    return AppUpdateInfo(
+                        success = true,
+                        hasUpdate = isNewerVersion(latestVer, currentVer),
                         currentVersion = currentVer,
-                        errorMessage = "GitHub 返回 HTTP ${resp.code}"
+                        latestVersion = latestVer,
+                        releaseName = relName,
+                        releaseNotes = notes,
+                        releasePageUrl = relUrl,
+                        apkName = apkName,
+                        apkDownloadUrl = apkUrl
                     )
                 }
-                val bodyStr = resp.body?.string().orEmpty()
-                val json = JSONObject(bodyStr)
-                val tag = json.optString("tag_name", "").trim()
+            } catch (_: Throwable) { }
+        }
+        return null
+    }
+
+    private fun tryCheckViaWebRedirect(currentVer: String): AppUpdateInfo? {
+        return try {
+            val req = Request.Builder()
+                .url(LATEST_RELEASE_WEB)
+                .header("User-Agent", "ComfyEverywhere-Android/$currentVer")
+                .build()
+            noRedirectClient.newCall(req).execute().use { resp ->
+                val loc = resp.header("Location").orEmpty()
+                val marker = "/releases/tag/"
+                val idx = loc.indexOf(marker, ignoreCase = true)
+                if (idx < 0) return@use null
+                val tag = loc.substring(idx + marker.length).trim().trimEnd('/')
                 val latestVer = tag.removePrefix("v").removePrefix("V")
-                val relName = json.optString("name", "ComfyEverywhere v$latestVer")
-                val notes = json.optString("body", "").trim().ifBlank { "包含新功能与体验优化。" }
-                val htmlUrl = json.optString("html_url", "https://github.com/Noctishi/ComfyEverywhere/releases")
-
-                var apkName = ""
-                var apkUrl = ""
-                var apkSize = 0L
-                val assets = json.optJSONArray("assets")
-                if (assets != null) {
-                    for (i in 0 until assets.length()) {
-                        val a = assets.optJSONObject(i) ?: continue
-                        val name = a.optString("name", "")
-                        if (name.endsWith(".apk", ignoreCase = true)) {
-                            apkName = name
-                            apkUrl = a.optString("browser_download_url", "")
-                            apkSize = a.optLong("size", 0L)
-                            break
-                        }
-                    }
-                }
-
+                if (latestVer.isBlank()) return@use null
+                val apkName = "ComfyEverywhere-Android-v$latestVer.apk"
+                val apkUrl = "https://github.com/$REPO/releases/download/$tag/$apkName"
                 AppUpdateInfo(
                     success = true,
                     hasUpdate = isNewerVersion(latestVer, currentVer),
                     currentVersion = currentVer,
-                    latestVersion = latestVer.ifBlank { currentVer },
-                    releaseName = relName,
-                    releaseNotes = notes,
-                    releasePageUrl = htmlUrl,
+                    latestVersion = latestVer,
+                    releaseName = "ComfyEverywhere v$latestVer",
+                    releaseNotes = "检测到 GitHub 最新发布版本 $tag（无速率限制通道）。点击下方按钮可直接下载安装升级。",
+                    releasePageUrl = "https://github.com/$REPO/releases/tag/$tag",
                     apkName = apkName,
-                    apkDownloadUrl = apkUrl,
-                    apkSizeBytes = apkSize
+                    apkDownloadUrl = apkUrl
                 )
             }
-        } catch (t: Throwable) {
-            AppUpdateInfo(
-                success = false,
-                currentVersion = currentVer,
-                errorMessage = "检测更新失败：${t.message ?: "网络异常"}"
-            )
+        } catch (_: Throwable) {
+            null
         }
     }
 
@@ -148,7 +245,6 @@ object AppUpdateService {
     ): File = withContext(Dispatchers.IO) {
         require(info.apkDownloadUrl.isNotBlank()) { "当前版本未附带 Android APK 文件" }
         val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
-        // Clean previous cached apks
         updatesDir.listFiles()?.forEach { runCatching { it.delete() } }
 
         val target = File(updatesDir, info.apkName.ifBlank { "ComfyEverywhere-v${info.latestVersion}.apk" })
