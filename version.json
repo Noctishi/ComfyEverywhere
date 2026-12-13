@@ -1,11 +1,11 @@
 {
-  "version": "1.3.4",
-  "tag": "v1.3.4",
-  "name": "ComfyEverywhere v1.3.4",
-  "notes": "• 彻底根治 Windows 端启动后端后界面卡死无法点击的问题：\n  1. 后端终端日志重构为全虚拟化 ListBox（O(1) 渲染，彻底消除大日志量下 TextBox 布局与撤销栈卡顿）；\n  2. 切换至后端/其他页或弹窗时显式隐藏 WebView2 原生子窗口并延迟隐藏态自动重载，根除 WebView2 HWND 抢焦点/吞点击问题，同时全量消除 WebView2 回调中的同步 Dispatcher.Invoke 死锁风险；\n  3. 为本地后端启动/停止加入异步防重入锁与标准输入关闭，杜绝自动启动与手动点击并发拉起双实例；\n• 修复画廊打开千张大图目录时内存飙升至 3.8GB 及主线程冻结的问题：改为每批 60 张滚动懒加载 + 后台优先级解码 + 翻页/切目录自动释放内存。",
-  "release_url": "https://github.com/Noctishi/ComfyEverywhere/releases/tag/v1.3.4",
-  "windows_setup_name": "ComfyEverywhere-Setup-v1.3.4-x64.exe",
-  "windows_setup_url": "https://github.com/Noctishi/ComfyEverywhere/releases/download/v1.3.4/ComfyEverywhere-Setup-v1.3.4-x64.exe",
-  "android_apk_name": "ComfyEverywhere-Android-v1.3.4.apk",
-  "android_apk_url": "https://github.com/Noctishi/ComfyEverywhere/releases/download/v1.3.4/ComfyEverywhere-Android-v1.3.4.apk"
+  "version": "1.4.0",
+  "tag": "v1.4.0",
+  "name": "ComfyEverywhere v1.4.0",
+  "notes": "• Windows 和 Android 换用白色 C 字与薄荷绿四角星组成的平面图标，重新设计首次连接页。\n• 统一深浅色主题，优化按钮、输入框、选中状态与页面切换动效。\n• Windows 优化后端概览、设置和插件管理布局，窄窗口下工具栏自动换行，批量生图的扫描按钮固定在底部。\n• Android 优化底部导航与服务器表单，小屏下地址快捷项和认证选项可自动换行。",
+  "release_url": "https://github.com/Noctishi/ComfyEverywhere/releases/tag/v1.4.0",
+  "windows_setup_name": "ComfyEverywhere-Setup-v1.4.0-x64.exe",
+  "windows_setup_url": "https://github.com/Noctishi/ComfyEverywhere/releases/download/v1.4.0/ComfyEverywhere-Setup-v1.4.0-x64.exe",
+  "android_apk_name": "ComfyEverywhere-Android-v1.4.0.apk",
+  "android_apk_url": "https://github.com/Noctishi/ComfyEverywhere/releases/download/v1.4.0/ComfyEverywhere-Android-v1.4.0.apk"
 }

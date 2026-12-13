@@ -12,7 +12,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Windows-WPF%20%2B%20.NET%208-0078D4?logo=windows&logoColor=white" alt="Windows .NET 8"/>
   <img src="https://img.shields.io/badge/Android-8.0%2B%20Compose-3DDC84?logo=android&logoColor=white" alt="Android 8.0+"/>
-  <img src="https://img.shields.io/badge/Version-v1.3.0-6352F6" alt="v1.3.0"/>
+  <img src="https://img.shields.io/badge/Version-v1.4.0-6352F6" alt="v1.4.0"/>
   <img src="https://img.shields.io/badge/License-MIT-blue" alt="MIT License"/>
 </p>
 
@@ -72,9 +72,9 @@
 
 ## 📦 下载与快速开始
 
-前往本仓库 [**Releases**](../../releases) 页面下载最新 **`v1.3.0`** 双端客户端：
-- **Windows 桌面端（安装版）**：下载 `ComfyEverywhere-Setup-v1.3.0-x64.exe`，双击按向导安装即可（后续新版本可在软件内直接 OTA 在线升级；需已安装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) 及 WebView2 运行时）。
-- **Android 移动端**：下载 `ComfyEverywhere-Android-v1.3.0.apk` 安装至 Android 8.0 及以上设备（后续新版本支持软件内直接 OTA 下载并唤起安装）。
+前往本仓库 [**Releases**](../../releases) 页面下载最新 **`v1.4.0`** 双端客户端：
+- **Windows 桌面端（安装版）**：下载 `ComfyEverywhere-Setup-v1.4.0-x64.exe`，双击按向导安装即可（后续新版本可在软件内直接 OTA 在线升级；需已安装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) 及 WebView2 运行时）。
+- **Android 移动端**：下载 `ComfyEverywhere-Android-v1.4.0.apk` 安装至 Android 8.0 及以上设备（后续新版本支持软件内直接 OTA 下载并唤起安装）。
 
 ### 搭配魔改版 LoRA 管理器使用
 - 桌面端首次进入「LoRA」页，点击右上角 **「✨ 安装魔改版」** 即可自动完成克隆、旧版备份与依赖安装；或手动安装仓库：[`Noctishi/ComfyUI-Lora-Manager-Enhanced`](https://github.com/Noctishi/ComfyUI-Lora-Manager-Enhanced)。
