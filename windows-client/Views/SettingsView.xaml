@@ -9,7 +9,7 @@
             <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="14" />
-            <Setter Property="Padding" Value="14,14" />
+            <Setter Property="Padding" Value="10,14" />
         </Style>
 
         <!-- Detail Inner Sub-Card -->
@@ -27,7 +27,7 @@
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="12,11" />
+            <Setter Property="Padding" Value="9,11" />
             <Setter Property="Margin" Value="0,0,0,6" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="Cursor" Value="Hand" />
@@ -52,7 +52,7 @@
 
         <Style x:Key="DirNavItemActiveStyle" TargetType="Button" BasedOn="{StaticResource DirNavItemStyle}">
             <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimaryBrush}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
         </Style>
     </UserControl.Resources>
 
@@ -71,11 +71,11 @@
 
             <StackPanel VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="设置" FontSize="21" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="设置" FontSize="23" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
                     <Border Margin="14,2,0,0" Background="{DynamicResource BgSurfaceBrush}"
                             BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1"
                             CornerRadius="9" Padding="10,4" VerticalAlignment="Center">
-                        <TextBlock x:Name="BreadcrumbText" Text="工作台与性能  ›  节点图性能加速引擎"
+                        <TextBlock x:Name="BreadcrumbText" MaxWidth="420" TextTrimming="CharacterEllipsis" Text="工作台与性能  ›  节点图性能加速引擎"
                                    FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
                     </Border>
                 </StackPanel>
@@ -86,7 +86,7 @@
                     CornerRadius="10" Padding="12,6" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Ellipse Width="7" Height="7" Fill="{DynamicResource AccentPrimaryBrush}" Margin="0,0,7,0" VerticalAlignment="Center" />
-                    <TextBlock x:Name="ActiveServerBadge" Text="当前：未选择" FontSize="12" FontWeight="SemiBold"
+                    <TextBlock x:Name="ActiveServerBadge" MaxWidth="200" TextTrimming="CharacterEllipsis" Text="当前：未选择" FontSize="12" FontWeight="SemiBold"
                                Foreground="{DynamicResource TextPrimaryBrush}" />
                 </StackPanel>
             </Border>
@@ -96,13 +96,13 @@
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
                 <!-- Column 1: Level 1 Categories -->
-                <ColumnDefinition Width="1.0*" MinWidth="215" MaxWidth="310" />
-                <ColumnDefinition Width="14" />
+                <ColumnDefinition Width="1.0*" MinWidth="176" MaxWidth="310" />
+                <ColumnDefinition Width="10" />
                 <!-- Column 2: Level 2 Sub-Items -->
-                <ColumnDefinition Width="1.15*" MinWidth="245" MaxWidth="360" />
-                <ColumnDefinition Width="14" />
+                <ColumnDefinition Width="1.15*" MinWidth="200" MaxWidth="360" />
+                <ColumnDefinition Width="10" />
                 <!-- Column 3: Level 3 Configuration Detail -->
-                <ColumnDefinition Width="2.35*" MinWidth="400" />
+                <ColumnDefinition Width="2.35*" MinWidth="378" />
             </Grid.ColumnDefinitions>
 
             <!-- ==================== COLUMN 1: LEVEL 1 CATEGORIES ==================== -->
@@ -112,7 +112,7 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <TextBlock Grid.Row="0" Text="一级目录 · 分类" FontSize="11.5" FontWeight="SemiBold"
+                    <TextBlock Grid.Row="0" Text="设置分类" FontSize="11.5" FontWeight="SemiBold"
                                Foreground="{DynamicResource TextMutedBrush}" Margin="6,2,6,10" />
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                         <StackPanel x:Name="Level1ListHost" />
@@ -129,7 +129,7 @@
                     </Grid.RowDefinitions>
 
                     <DockPanel Grid.Row="0" Margin="6,2,4,10">
-                        <TextBlock x:Name="Level2HeaderTitle" Text="二级目录" FontSize="11.5" FontWeight="SemiBold"
+                        <TextBlock x:Name="Level2HeaderTitle" Text="选项" FontSize="11.5" FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
                         <Button x:Name="Level2AddServerBtn" Content="+ 新增服务器" Visibility="Collapsed"
                                 DockPanel.Dock="Right" Style="{StaticResource PrimaryButtonStyle}"
@@ -143,7 +143,7 @@
             </Border>
 
             <!-- ==================== COLUMN 3: LEVEL 3 DETAIL PANELS ==================== -->
-            <Border Grid.Column="4" Style="{StaticResource ColumnCardStyle}" Padding="20,18">
+            <Border Grid.Column="4" Style="{StaticResource ColumnCardStyle}" Padding="16,18">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -152,7 +152,7 @@
 
                     <!-- Detail Header -->
                     <StackPanel Grid.Row="0" Margin="0,0,0,16">
-                        <TextBlock x:Name="DetailTitleText" Text="工作台快捷控制" FontSize="17" FontWeight="Bold"
+                        <TextBlock x:Name="DetailTitleText" TextWrapping="Wrap" Text="工作台快捷控制" FontSize="17" FontWeight="Bold"
                                    Foreground="{DynamicResource TextPrimaryBrush}" />
                         <TextBlock x:Name="DetailDescText" Text="" FontSize="12.5" TextWrapping="Wrap"
                                    Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" />
@@ -182,12 +182,12 @@
                                     <StackPanel>
                                         <DockPanel Margin="0,0,0,8">
                                             <TextBlock Text="渲染加速档位" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                                            <TextBlock Text="即时生效 · 无需刷新" DockPanel.Dock="Right" FontSize="11.5" Foreground="{DynamicResource AccentCyanBrush}" VerticalAlignment="Center" />
+                                            <TextBlock Text="即时生效" HorizontalAlignment="Right" DockPanel.Dock="Right" FontSize="11.5" Foreground="{DynamicResource AccentCyanBrush}" VerticalAlignment="Center" />
                                         </DockPanel>
                                         <WrapPanel Margin="0,0,0,12">
-                                            <Button x:Name="PerfQualityBtn" Content="画质优先（原版）" Style="{StaticResource PillButtonStyle}" Margin="0,0,8,6" Click="PerfMode_Click" Tag="Quality" />
-                                            <Button x:Name="PerfBalancedBtn" Content="流畅平衡（推荐）" Style="{StaticResource PillButtonActiveStyle}" Margin="0,0,8,6" Click="PerfMode_Click" Tag="Balanced" />
-                                            <Button x:Name="PerfTurboBtn" Content="⚡ 极速模式（超复杂工作流）" Style="{StaticResource PillButtonStyle}" Margin="0,0,0,6" Click="PerfMode_Click" Tag="Turbo" />
+                                            <Button x:Name="PerfQualityBtn" Content="画质优先" Style="{StaticResource PillButtonStyle}" Margin="0,0,8,6" Click="PerfMode_Click" Tag="Quality" />
+                                            <Button x:Name="PerfBalancedBtn" Content="流畅平衡" Style="{StaticResource PillButtonActiveStyle}" Margin="0,0,8,6" Click="PerfMode_Click" Tag="Balanced" />
+                                            <Button x:Name="PerfTurboBtn" Content="极速模式" Style="{StaticResource PillButtonStyle}" Margin="0,0,0,6" Click="PerfMode_Click" Tag="Turbo" />
                                         </WrapPanel>
                                         <TextBlock x:Name="PerfModeDescText" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
                                     </StackPanel>
@@ -195,13 +195,13 @@
 
                                 <Border Style="{StaticResource DetailSubCardStyle}">
                                     <StackPanel>
-                                        <TextBlock Text="精细化微调" FontSize="13.5" FontWeight="SemiBold"
+                                        <TextBlock Text="画布显示" FontSize="13.5" FontWeight="SemiBold"
                                                    Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,12" />
                                         <CheckBox x:Name="HideDomOnPanCheck" Style="{StaticResource ToggleSwitchStyle}" Margin="0,0,0,12"
-                                                  Content="拖拽/缩放画布时临时隐藏复杂 DOM 输入框（松手 0.14 秒瞬间恢复，大幅提升百节点拖拽帧率）"
+                                                  Content="拖拽或缩放时暂时隐藏复杂输入框" ToolTip="松手后 0.14 秒恢复，可提升大型工作流的拖动帧率"
                                                   Checked="PerfToggle_Changed" Unchecked="PerfToggle_Changed" />
                                         <CheckBox x:Name="ShowFpsHudCheck" Style="{StaticResource ToggleSwitchStyle}"
-                                                  Content="在工作台右下角显示实时 FPS、节点数与渲染倍率监视器"
+                                                  Content="显示帧率、节点数与渲染倍率"
                                                   Checked="PerfToggle_Changed" Unchecked="PerfToggle_Changed" />
                                     </StackPanel>
                                 </Border>
@@ -214,8 +214,8 @@
                                         <TextBlock Text="界面色彩方案" FontSize="13.5" FontWeight="SemiBold"
                                                    Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,12" />
                                         <StackPanel Orientation="Horizontal">
-                                            <Button x:Name="ThemeDarkBtn" Content="🌙 暗色模式" Style="{StaticResource PillButtonActiveStyle}" Padding="16,8" Margin="0,0,10,0" Click="Theme_Click" Tag="Dark" />
-                                            <Button x:Name="ThemeLightBtn" Content="☀ 亮色模式" Style="{StaticResource PillButtonStyle}" Padding="16,8" Click="Theme_Click" Tag="Light" />
+                                            <Button x:Name="ThemeDarkBtn" Content="深色" Style="{StaticResource PillButtonActiveStyle}" Padding="16,8" Margin="0,0,10,0" Click="Theme_Click" Tag="Dark" />
+                                            <Button x:Name="ThemeLightBtn" Content="浅色" Style="{StaticResource PillButtonStyle}" Padding="16,8" Click="Theme_Click" Tag="Light" />
                                         </StackPanel>
                                     </StackPanel>
                                 </Border>

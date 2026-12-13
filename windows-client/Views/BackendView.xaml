@@ -38,8 +38,8 @@
         </Style>
 
         <Style x:Key="SubTabBtnActiveStyle" TargetType="Button" BasedOn="{StaticResource SubTabBtnStyle}">
-            <Setter Property="Background" Value="{DynamicResource BgElevatedBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentPrimaryBrush}" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
 
@@ -91,7 +91,7 @@
 
                     <StackPanel Grid.Column="0">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="ComfyUI" FontSize="26" FontWeight="Bold"
+                            <TextBlock Text="ComfyUI 后端" FontSize="24" FontWeight="Bold"
                                        Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
                             <Border x:Name="StatusPillBorder" Margin="14,2,0,0" CornerRadius="12" Padding="10,4"
                                     Background="{DynamicResource BgElevatedBrush}" VerticalAlignment="Center">
@@ -142,28 +142,28 @@
                 <Border Style="{StaticResource CardBorderStyle}">
                     <StackPanel>
                         <Grid Margin="0,0,0,14">
-                            <TextBlock Text="构建详情" FontSize="13.5" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="构建详情" FontSize="15" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
                             <Button Content="↻ 刷新信息" Style="{StaticResource IconMiniBtnStyle}" HorizontalAlignment="Right"
                                     Click="RefreshOverviewBtn_Click" />
                         </Grid>
 
                         <Grid Margin="0,0,0,10">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="88" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="仓库" Foreground="{DynamicResource TextMutedBrush}" FontSize="13" VerticalAlignment="Center" />
                             <TextBlock x:Name="OvRepoText" Grid.Column="1" Text="-" Foreground="{DynamicResource TextPrimaryBrush}"
                                        FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                            <Button Grid.Column="2" Content="📋" ToolTip="复制仓库地址" Style="{StaticResource IconMiniBtnStyle}"
+                            <Button Grid.Column="2" FontFamily="Segoe MDL2 Assets" Content="&#xE8C8;" ToolTip="复制仓库地址" Style="{StaticResource IconMiniBtnStyle}"
                                     Click="CopyTextTag_Click" Tag="Repo" />
                         </Grid>
 
                         <Grid Margin="0,0,0,10">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="88" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="分支" Foreground="{DynamicResource TextMutedBrush}" FontSize="13" />
@@ -172,7 +172,7 @@
 
                         <Grid Margin="0,0,0,10">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="88" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
@@ -180,13 +180,13 @@
                             <TextBlock x:Name="OvCommitText" Grid.Column="1" Text="-" FontFamily="Consolas"
                                        Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12.5"
                                        TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                            <Button Grid.Column="2" Content="📋" ToolTip="复制提交哈希" Style="{StaticResource IconMiniBtnStyle}"
+                            <Button Grid.Column="2" FontFamily="Segoe MDL2 Assets" Content="&#xE8C8;" ToolTip="复制提交哈希" Style="{StaticResource IconMiniBtnStyle}"
                                     Click="CopyTextTag_Click" Tag="Commit" />
                         </Grid>
 
                         <Grid>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="88" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="更新日期" Foreground="{DynamicResource TextMutedBrush}" FontSize="13" />
@@ -195,97 +195,104 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Runtime Details Card -->
-                <Border Style="{StaticResource CardBorderStyle}">
-                    <StackPanel>
-                        <TextBlock Text="运行详情" FontSize="13.5" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,14" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="14" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <!-- Runtime Details Card -->
+                    <Border Style="{StaticResource CardBorderStyle}">
+                        <StackPanel>
+                            <TextBlock Text="运行状态" FontSize="15" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,14" />
 
-                        <Grid Margin="0,0,0,10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="150" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="端口" Foreground="{DynamicResource TextMutedBrush}" FontSize="13" />
-                            <TextBlock x:Name="OvPortText" Grid.Column="1" Text="8188" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" />
-                        </Grid>
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="88" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="端口" Foreground="{DynamicResource TextMutedBrush}" FontSize="13" />
+                                <TextBlock x:Name="OvPortText" Grid.Column="1" Text="8188" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" />
+                            </Grid>
 
-                        <Grid Margin="0,0,0,10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="150" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="服务地址" Foreground="{DynamicResource TextMutedBrush}" FontSize="13" VerticalAlignment="Center" />
-                            <TextBlock x:Name="OvUrlText" Grid.Column="1" Text="http://127.0.0.1:8188"
-                                       Foreground="{DynamicResource AccentCyanBrush}" FontSize="13" VerticalAlignment="Center" />
-                            <Button Grid.Column="2" Content="📋" ToolTip="复制服务地址" Style="{StaticResource IconMiniBtnStyle}"
-                                    Click="CopyTextTag_Click" Tag="Url" />
-                        </Grid>
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="88" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="服务地址" Foreground="{DynamicResource TextMutedBrush}" FontSize="13" VerticalAlignment="Center" />
+                                <TextBlock x:Name="OvUrlText" TextTrimming="CharacterEllipsis" Grid.Column="1" Text="http://127.0.0.1:8188"
+                                           Foreground="{DynamicResource AccentCyanBrush}" FontSize="13" VerticalAlignment="Center" />
+                                <Button Grid.Column="2" FontFamily="Segoe MDL2 Assets" Content="&#xE8C8;" ToolTip="复制服务地址" Style="{StaticResource IconMiniBtnStyle}"
+                                        Click="CopyTextTag_Click" Tag="Url" />
+                            </Grid>
 
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="150" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="进程状态" Foreground="{DynamicResource TextMutedBrush}" FontSize="13" />
-                            <TextBlock x:Name="OvProcessText" Grid.Column="1" Text="未启动"
-                                       Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" />
-                        </Grid>
-                    </StackPanel>
-                </Border>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="88" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="进程状态" Foreground="{DynamicResource TextMutedBrush}" FontSize="13" />
+                                <TextBlock x:Name="OvProcessText" TextWrapping="Wrap" Grid.Column="1" Text="未启动"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
 
-                <!-- Paths & Storage Card -->
-                <Border Style="{StaticResource CardBorderStyle}">
-                    <StackPanel>
-                        <TextBlock Text="位置与存储" FontSize="13.5" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,14" />
+                    <!-- Paths & Storage Card -->
+                    <Border Grid.Column="2" Style="{StaticResource CardBorderStyle}">
+                        <StackPanel>
+                            <TextBlock Text="环境与存储" FontSize="15" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,14" />
 
-                        <Grid Margin="0,0,0,10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="150" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="虚拟环境" Foreground="{DynamicResource TextMutedBrush}" FontSize="13" VerticalAlignment="Center" />
-                            <TextBlock x:Name="OvVenvText" Grid.Column="1" Text="-" Foreground="{DynamicResource TextPrimaryBrush}"
-                                       FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                            <StackPanel Grid.Column="2" Orientation="Horizontal">
-                                <Button Content="📁" ToolTip="打开文件夹" Style="{StaticResource IconMiniBtnStyle}"
-                                        Click="OpenFolderTag_Click" Tag="Venv" />
-                                <Button Content="📋" ToolTip="复制路径" Style="{StaticResource IconMiniBtnStyle}"
-                                        Click="CopyTextTag_Click" Tag="Venv" />
-                            </StackPanel>
-                        </Grid>
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="88" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="虚拟环境" Foreground="{DynamicResource TextMutedBrush}" FontSize="13" VerticalAlignment="Center" />
+                                <TextBlock x:Name="OvVenvText" Grid.Column="1" Text="-" Foreground="{DynamicResource TextPrimaryBrush}"
+                                           FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="2" Orientation="Horizontal">
+                                    <Button FontFamily="Segoe MDL2 Assets" Content="&#xE8B7;" ToolTip="打开文件夹" Style="{StaticResource IconMiniBtnStyle}"
+                                            Click="OpenFolderTag_Click" Tag="Venv" />
+                                    <Button FontFamily="Segoe MDL2 Assets" Content="&#xE8C8;" ToolTip="复制路径" Style="{StaticResource IconMiniBtnStyle}"
+                                            Click="CopyTextTag_Click" Tag="Venv" />
+                                </StackPanel>
+                            </Grid>
 
-                        <Grid Margin="0,0,0,10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="150" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="位置" Foreground="{DynamicResource TextMutedBrush}" FontSize="13" VerticalAlignment="Center" />
-                            <TextBlock x:Name="OvRootText" Grid.Column="1" Text="-" Foreground="{DynamicResource TextPrimaryBrush}"
-                                       FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                            <StackPanel Grid.Column="2" Orientation="Horizontal">
-                                <Button Content="📁" ToolTip="打开文件夹" Style="{StaticResource IconMiniBtnStyle}"
-                                        Click="OpenFolderTag_Click" Tag="Root" />
-                                <Button Content="📋" ToolTip="复制路径" Style="{StaticResource IconMiniBtnStyle}"
-                                        Click="CopyTextTag_Click" Tag="Root" />
-                            </StackPanel>
-                        </Grid>
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="88" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="位置" Foreground="{DynamicResource TextMutedBrush}" FontSize="13" VerticalAlignment="Center" />
+                                <TextBlock x:Name="OvRootText" Grid.Column="1" Text="-" Foreground="{DynamicResource TextPrimaryBrush}"
+                                           FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="2" Orientation="Horizontal">
+                                    <Button FontFamily="Segoe MDL2 Assets" Content="&#xE8B7;" ToolTip="打开文件夹" Style="{StaticResource IconMiniBtnStyle}"
+                                            Click="OpenFolderTag_Click" Tag="Root" />
+                                    <Button FontFamily="Segoe MDL2 Assets" Content="&#xE8C8;" ToolTip="复制路径" Style="{StaticResource IconMiniBtnStyle}"
+                                            Click="CopyTextTag_Click" Tag="Root" />
+                                </StackPanel>
+                            </Grid>
 
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="150" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="磁盘占用" Foreground="{DynamicResource TextMutedBrush}" FontSize="13" />
-                            <TextBlock x:Name="OvDiskText" Grid.Column="1" Text="计算中..."
-                                       Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" />
-                        </Grid>
-                    </StackPanel>
-                </Border>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="88" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="磁盘占用" Foreground="{DynamicResource TextMutedBrush}" FontSize="13" />
+                                <TextBlock x:Name="OvDiskText" Grid.Column="1" Text="计算中..."
+                                           Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </Grid>
             </StackPanel>
         </ScrollViewer>
 

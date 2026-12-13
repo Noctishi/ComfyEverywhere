@@ -1,5 +1,6 @@
 package com.comfyflow.app.ui.screens
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -125,7 +126,7 @@ fun SettingsScreen(
                 Text("工作台控制、服务器连接与偏好设置", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
             }
             Surface(
-                color = colors.accentPrimary,
+                color = colors.actionFill,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.clickable {
                     editingProfile = ServerProfile(name = "新 ComfyUI 服务器")
@@ -220,10 +221,14 @@ fun SettingsScreen(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             profiles.forEach { profile ->
                 val isActive = profile.id == activeProfile?.id
+                val surface by animateColorAsState(
+                    targetValue = if (isActive) MaterialTheme.colorScheme.primaryContainer else colors.surfaceCard,
+                    label = "Active server"
+                )
                 Surface(
-                    color = colors.surfaceCard,
+                    color = surface,
                     border = BorderStroke(
-                        width = if (isActive) 1.5.dp else 1.dp,
+                        width = 1.dp,
                         color = if (isActive) colors.accentPrimary else colors.borderSubtle
                     ),
                     shape = RoundedCornerShape(18.dp),

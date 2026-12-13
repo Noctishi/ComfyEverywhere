@@ -19,21 +19,21 @@
                 </Grid.RowDefinitions>
 
                 <!-- Row 1: Category Pills + Workflow Node Selector + Mode/Settings Actions -->
-                <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,8">
-                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                <WrapPanel Grid.Row="0" Margin="0,0,0,8">
+                    <StackPanel Orientation="Horizontal" Margin="0,4,10,0">
                         <Button x:Name="CatLorasBtn" Content="LoRAs" Style="{StaticResource PillButtonActiveStyle}" Margin="0,0,6,0" Click="Category_Click" Tag="Loras" />
                         <Button x:Name="CatCheckpointsBtn" Content="模型" Style="{StaticResource PillButtonStyle}" Margin="0,0,6,0" Click="Category_Click" Tag="Checkpoints" />
                         <Button x:Name="CatEmbeddingsBtn" Content="词嵌入" Style="{StaticResource PillButtonStyle}" Margin="0,0,6,0" Click="Category_Click" Tag="Embeddings" />
                         <Button x:Name="CatRecipesBtn" Content="Recipes" Style="{StaticResource PillButtonStyle}" Margin="0,0,12,0" Click="Category_Click" Tag="Recipes" />
 
-                        <Button x:Name="FolderSidebarToggleBtn" Content="📁 目录栏" Style="{StaticResource PillButtonActiveStyle}"
+                        <Button x:Name="FolderSidebarToggleBtn" Content="目录栏" Style="{StaticResource PillButtonActiveStyle}"
                                 Click="ToggleFolderSidebar_Click" ToolTip="展开/收起左侧多级目录树" />
                     </StackPanel>
 
-                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
                         <!-- Target Workflow Node Picker -->
                         <Border Background="{DynamicResource BgElevatedBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                BorderThickness="1" CornerRadius="16" Padding="10,0,4,0" Margin="0,0,8,0">
+                                BorderThickness="1" CornerRadius="9" Padding="10,0,4,0" Margin="0,0,8,0">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <Ellipse x:Name="NodeStatusDot" Width="8" Height="8" Fill="{DynamicResource TextMutedBrush}" Margin="0,0,6,0" />
                                 <ComboBox x:Name="TargetNodeCombo" Width="180" BorderThickness="0" Background="Transparent"
@@ -45,11 +45,11 @@
                         </Border>
 
                         <Button x:Name="ScanBtn" Content="扫描" Style="{StaticResource SecondaryButtonStyle}" Padding="11,6" Margin="0,0,6,0" Click="Scan_Click" ToolTip="触发服务端重新扫描模型" />
-                        <Button x:Name="ModdedLoraBtn" Content="✨ 安装魔改版" Style="{StaticResource SecondaryButtonStyle}" Padding="11,6" Margin="0,0,6,0" Click="OpenModdedInstaller_Click" ToolTip="一键安装 / 升级魔改版 ComfyUI-Lora-Manager（触发词分类、预设组合、预览图）" />
-                        <Button x:Name="LoraSettingsBtn" Content="⚙ 设置" Style="{StaticResource SecondaryButtonStyle}" Padding="11,6" Margin="0,0,6,0" Click="OpenLoraSettings_Click" ToolTip="打开 ComfyUI-Lora-Manager 插件设置" />
-                        <Button x:Name="WebModeToggleBtn" Content="🌐 网页视图" Style="{StaticResource SecondaryButtonStyle}" Padding="11,6" Click="ToggleWebViewMode_Click" />
+                        <Button x:Name="ModdedLoraBtn" Content="安装魔改版" Style="{StaticResource SecondaryButtonStyle}" Padding="11,6" Margin="0,0,6,0" Click="OpenModdedInstaller_Click" ToolTip="一键安装 / 升级魔改版 ComfyUI-Lora-Manager（触发词分类、预设组合、预览图）" />
+                        <Button x:Name="LoraSettingsBtn" Content="设置" Style="{StaticResource SecondaryButtonStyle}" Padding="11,6" Margin="0,0,6,0" Click="OpenLoraSettings_Click" ToolTip="打开 ComfyUI-Lora-Manager 插件设置" />
+                        <Button x:Name="WebModeToggleBtn" Content="网页视图" Style="{StaticResource SecondaryButtonStyle}" Padding="11,6" Click="ToggleWebViewMode_Click" />
                     </StackPanel>
-                </DockPanel>
+                </WrapPanel>
 
                 <!-- Row 2: Search + Persistent Sort + Favorites + BaseModel + Count -->
                 <DockPanel x:Name="NativeFilterBar" Grid.Row="1" LastChildFill="True">
@@ -221,7 +221,7 @@
                                 Padding="12,5" FontSize="12" Click="CloseWebOverlay_Click" />
                     </DockPanel>
                 </Border>
-                <wv2:WebView2 x:Name="LoraWebView" Grid.Row="1" DefaultBackgroundColor="#0B0E17" />
+                <wv2:WebView2 x:Name="LoraWebView" Grid.Row="1" DefaultBackgroundColor="#0D0F16" />
             </Grid>
 
             <!-- Modded LoRA Manager 1-Click Installer Overlay -->

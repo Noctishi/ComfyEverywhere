@@ -752,7 +752,7 @@ public partial class LoraManagerView : UserControl
         WebOverlayBar.Visibility = Visibility.Collapsed;
         NativePane.Visibility = Visibility.Visible;
         NativeFilterBar.Visibility = Visibility.Visible;
-        WebModeToggleBtn.Content = "🌐 网页视图";
+        WebModeToggleBtn.Content = "网页视图";
         if (_loraWebInitialized && LoraWebView.CoreWebView2 != null)
             _ = LoraWebView.CoreWebView2.ExecuteScriptAsync(WebViewScripts.CloseLoraSettingsScript);
     }

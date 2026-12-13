@@ -583,7 +583,7 @@ fun NativeLoraManagerScreen(
                                 Button(
                                     onClick = onRefreshList,
                                     shape = RoundedCornerShape(12.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = colors.accentPrimary)
+                                    colors = ButtonDefaults.buttonColors(containerColor = colors.actionFill, contentColor = Color.White)
                                 ) {
                                     Text("重试", color = Color.White)
                                 }
@@ -733,7 +733,7 @@ private fun CompactFilterPill(
 ) {
     val colors = LocalComfyColors.current
     Surface(
-        color = if (selected) colors.accentPrimary.copy(alpha = 0.2f) else colors.surfaceCard,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else colors.surfaceCard,
         border = BorderStroke(
             1.dp,
             if (selected) colors.accentPrimary else colors.borderSubtle
@@ -1567,7 +1567,7 @@ private fun LoraDetailBottomSheet(
                                 }
                             },
                             shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = colors.accentPrimary),
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.actionFill, contentColor = Color.White),
                             modifier = Modifier
                                 .weight(1.25f)
                                 .height(48.dp)
@@ -1589,7 +1589,7 @@ private fun LoraDetailBottomSheet(
                             }
                         },
                         shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.accentPrimary),
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.actionFill, contentColor = Color.White),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
@@ -1610,7 +1610,7 @@ private fun LoraDetailBottomSheet(
                             }
                         },
                         shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.accentPrimary),
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.actionFill, contentColor = Color.White),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
@@ -1697,7 +1697,7 @@ private fun MultiNodeSelectDialog(
                     val result = candidates.filter { picked.contains(it.registryKey) }
                     if (result.isNotEmpty()) onConfirm(result)
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = colors.accentPrimary)
+                colors = ButtonDefaults.buttonColors(containerColor = colors.actionFill, contentColor = Color.White)
             ) {
                 Text("确认发送", color = Color.White)
             }

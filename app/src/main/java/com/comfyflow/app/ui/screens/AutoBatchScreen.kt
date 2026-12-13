@@ -312,7 +312,7 @@ fun AutoBatchScreen(
                                     Switch(
                                         checked = state.includeAccessories,
                                         onCheckedChange = { v -> onUpdateConfig { it.copy(includeAccessories = v) } },
-                                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = colors.accentPrimary)
+                                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = colors.actionFill)
                                     )
                                 }
 
@@ -329,7 +329,7 @@ fun AutoBatchScreen(
                                     Switch(
                                         checked = state.includeUnclassified,
                                         onCheckedChange = { v -> onUpdateConfig { it.copy(includeUnclassified = v) } },
-                                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = colors.accentPrimary)
+                                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = colors.actionFill)
                                     )
                                 }
 
@@ -365,7 +365,7 @@ fun AutoBatchScreen(
                                             Switch(
                                                 checked = state.autoRenameAndPreview,
                                                 onCheckedChange = { v -> onUpdateConfig { it.copy(autoRenameAndPreview = v) } },
-                                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = colors.accentPrimary)
+                                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = colors.actionFill)
                                             )
                                         }
                                         AnimatedVisibility(visible = state.autoRenameAndPreview) {
@@ -435,7 +435,7 @@ fun AutoBatchScreen(
                                     },
                                     enabled = !state.isRunning && !state.isScanning,
                                     shape = RoundedCornerShape(11.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = colors.accentPrimary),
+                                    colors = ButtonDefaults.buttonColors(containerColor = colors.actionFill, contentColor = Color.White),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(42.dp)
@@ -482,7 +482,7 @@ fun AutoBatchScreen(
                                     onClick = onStartBatch,
                                     enabled = state.tasks.isNotEmpty() && !state.isScanning,
                                     shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = colors.accentPrimary),
+                                    colors = ButtonDefaults.buttonColors(containerColor = colors.actionFill, contentColor = Color.White),
                                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
@@ -510,7 +510,7 @@ fun AutoBatchScreen(
                                 Button(
                                     onClick = onStopBatch,
                                     shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = colors.statusRed),
+                                    colors = ButtonDefaults.buttonColors(containerColor = colors.dangerFill, contentColor = Color.White),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {

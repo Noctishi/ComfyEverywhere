@@ -21,6 +21,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,7 +54,6 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Hub
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -88,7 +89,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -164,9 +164,9 @@ fun FloatingGenerationOrb(
                 .size(62.dp)
         ) {
             Surface(
-                color = Color(0xE6131722),
+                color = Color(0xFF161922),
                 shape = CircleShape,
-                shadowElevation = 10.dp,
+                border = BorderStroke(1.dp, Color(0xFF494469)),
                 modifier = Modifier
                     .size(56.dp)
                     .clickable { showCancelDialog = true }
@@ -192,8 +192,7 @@ fun FloatingGenerationOrb(
                     }
 
                     // Outer circular progress ring
-                    val accentPrimary = colors.accentPrimary
-                    val accentCyan = colors.accentCyan
+                    val progressColor = Color(0xFF81FFDC)
                     Canvas(modifier = Modifier.fillMaxSize().padding(3.dp)) {
                         val strokePx = 4.dp.toPx()
                         drawArc(
@@ -205,7 +204,7 @@ fun FloatingGenerationOrb(
                         )
                         if (state.totalSteps > 0) {
                             drawArc(
-                                brush = Brush.sweepGradient(listOf(accentPrimary, accentCyan, accentPrimary)),
+                                color = progressColor,
                                 startAngle = -90f,
                                 sweepAngle = (animatedProgress * 360f).coerceAtLeast(8f),
                                 useCenter = false,
@@ -213,7 +212,7 @@ fun FloatingGenerationOrb(
                             )
                         } else {
                             drawArc(
-                                brush = Brush.sweepGradient(listOf(accentPrimary, accentCyan, accentPrimary)),
+                                color = progressColor,
                                 startAngle = spinAngle,
                                 sweepAngle = 110f,
                                 useCenter = false,
@@ -259,7 +258,7 @@ fun FloatingGenerationOrb(
             // Queue badge pill on top-right of orb when queue > 1
             if (state.queueRemaining > 1) {
                 Surface(
-                    color = colors.accentPrimary,
+                    color = colors.actionFill,
                     shape = CircleShape,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
@@ -316,7 +315,7 @@ fun FloatingGenerationOrb(
                             onInterrupt()
                         },
                         shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.statusRed)
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.dangerFill, contentColor = Color.White)
                     ) {
                         Text("取消任务", color = Color.White)
                     }
@@ -349,13 +348,9 @@ fun LoraBridgeChatBubble(
         if (event != null) {
             // Compact right-edge chat bubble that never blocks bottom navigation or LoRA send buttons
             Surface(
-                shape = RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp, topEnd = 4.dp, bottomEnd = 18.dp),
-                color = colors.surfaceCard.copy(alpha = 0.96f),
-                border = BorderStroke(
-                    1.dp,
-                    Brush.horizontalGradient(listOf(colors.accentPrimary, colors.accentCyan))
-                ),
-                shadowElevation = 8.dp,
+                shape = RoundedCornerShape(14.dp),
+                color = colors.surfaceCard,
+                border = BorderStroke(1.dp, colors.borderSubtle),
                 modifier = Modifier
                     .padding(end = 10.dp)
                     .widthIn(max = 220.dp)
@@ -665,6 +660,7 @@ fun AppLibraryBottomSheet(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ServerEditorForm(
     initialProfile: ServerProfile,
@@ -709,7 +705,7 @@ fun ServerEditorForm(
         OutlinedTextField(
             value = name,
             onValueChange = { name = it },
-            label = { Text("服务器备注名") },
+            label = { Text("服务器名称") },
             placeholder = { Text("例如：主力台式机 RTX 4090") },
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
@@ -722,7 +718,7 @@ fun ServerEditorForm(
                 baseUrl = it
                 testResult = null
             },
-            label = { Text("ComfyUI 地址 (URL)") },
+            label = { Text("服务地址") },
             placeholder = { Text("http://192.168.1.100:8188 或 https://comfy.xxx.com") },
             leadingIcon = { Icon(Icons.Rounded.Lan, contentDescription = null, modifier = Modifier.size(18.dp)) },
             singleLine = true,
@@ -731,7 +727,7 @@ fun ServerEditorForm(
         )
 
         // Quick prefix helper chips
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf("http://192.168.1.", "http://192.168.31.", "https://").forEach { prefix ->
                 Surface(
                     color = colors.surfaceElevated,
@@ -740,6 +736,7 @@ fun ServerEditorForm(
                     modifier = Modifier.clickable {
                         if (baseUrl.isBlank() || !baseUrl.startsWith(prefix)) {
                             baseUrl = prefix
+                            testResult = null
                         }
                     }
                 ) {
@@ -747,7 +744,7 @@ fun ServerEditorForm(
                         text = prefix,
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.textSecondary,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
                     )
                 }
             }
@@ -804,7 +801,7 @@ fun ServerEditorForm(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "公网穿透认证与高级请求头",
+                        text = "认证与高级设置",
                         style = MaterialTheme.typography.titleMedium,
                         color = colors.textPrimary,
                         modifier = Modifier.weight(1f)
@@ -824,7 +821,10 @@ fun ServerEditorForm(
                             .padding(bottom = 14.dp)
                     ) {
                         HorizontalDivider(color = colors.borderSubtle)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                             listOf(
                                 AuthType.NONE to "无认证",
                                 AuthType.BASIC to "账号密码",
@@ -1016,18 +1016,17 @@ fun ServerEditorForm(
                     }
                 },
                 enabled = baseUrl.isNotBlank() && !isTesting,
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp)
+                    .heightIn(min = 48.dp)
             ) {
                 if (isTesting) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(6.dp))
                     Text("检测中")
                 } else {
-                    Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(17.dp))
-                    Spacer(Modifier.width(6.dp))
                     Text("测试连接")
                 }
             }
@@ -1046,13 +1045,14 @@ fun ServerEditorForm(
                     }
                 },
                 enabled = baseUrl.isNotBlank() && !isTesting,
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
                 shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = colors.accentPrimary),
+                colors = ButtonDefaults.buttonColors(containerColor = colors.actionFill, contentColor = Color.White),
                 modifier = Modifier
                     .weight(1.3f)
-                    .height(48.dp)
+                    .heightIn(min = 48.dp)
             ) {
-                Text(submitButtonText, fontWeight = FontWeight.SemiBold, color = Color.White)
+                Text(submitButtonText, fontWeight = FontWeight.SemiBold)
             }
         }
     }

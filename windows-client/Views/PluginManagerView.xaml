@@ -112,7 +112,7 @@
                                            Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                         </Border>
-                        <Button Content="⚙ 更改路径" Style="{StaticResource SecondaryButtonStyle}"
+                        <Button Content="更改路径" Style="{StaticResource SecondaryButtonStyle}"
                                 Padding="11,5" FontSize="12" Click="OpenBackendPaths_Click" />
                     </StackPanel>
                 </Grid>
@@ -242,17 +242,12 @@
 
             <!-- Search & Action Toolbar -->
             <Border Grid.Row="0" Style="{StaticResource PmCardStyle}" Padding="14,10" Margin="0,0,0,10">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <WrapPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,4,12,4" VerticalAlignment="Center">
                         <Grid Width="260" Margin="0,0,14,0">
                             <TextBox x:Name="InstalledSearchBox" Style="{StaticResource ModernTextBoxStyle}"
                                      TextChanged="InstalledFilter_Changed" />
-                            <TextBlock x:Name="InstalledSearchHint" Text="🔍 搜索已装插件名或仓库地址..."
+                            <TextBlock x:Name="InstalledSearchHint" Text="搜索已装插件名或仓库地址..."
                                        IsHitTestVisible="False" Foreground="{DynamicResource TextMutedBrush}"
                                        VerticalAlignment="Center" Margin="12,0,0,0" FontSize="12" />
                         </Grid>
@@ -262,7 +257,7 @@
                                   FontSize="12.5" Click="AutoReqToggle_Click" />
                     </StackPanel>
 
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,4" VerticalAlignment="Center">
                         <Button x:Name="CheckAllPluginsBtn" Content="🔍 检查全部更新" Style="{StaticResource SecondaryButtonStyle}"
                                 Padding="12,7" FontSize="12.5" Margin="0,0,8,0" Click="CheckAllPluginsBtn_Click" />
                         <Button x:Name="BatchUpdatePluginsBtn" Content="⬆ 批量更新选中" Style="{StaticResource PrimaryButtonStyle}"
@@ -270,7 +265,7 @@
                         <Button Content="↻ 刷新" Style="{StaticResource SecondaryButtonStyle}"
                                 Padding="11,7" FontSize="12.5" Click="RefreshInstalledBtn_Click" />
                     </StackPanel>
-                </Grid>
+                </WrapPanel>
             </Border>
 
             <!-- Column Header Strip -->
@@ -464,17 +459,12 @@
 
             <!-- Search, Mirror & Filter Toolbar -->
             <Border Grid.Row="0" Style="{StaticResource PmCardStyle}" Padding="14,10" Margin="0,0,0,10">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Grid Width="280" Margin="0,0,12,0">
+                <WrapPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,4,12,4" VerticalAlignment="Center">
+                        <Grid Width="244" Margin="0,0,12,0">
                             <TextBox x:Name="MarketSearchBox" Style="{StaticResource ModernTextBoxStyle}"
                                      TextChanged="MarketFilter_Changed" />
-                            <TextBlock x:Name="MarketSearchHint" Text="🔍 搜索插件名、作者、简介或节点名..."
+                            <TextBlock x:Name="MarketSearchHint" Text="搜索插件名、作者、简介或节点名..."
                                        IsHitTestVisible="False" Foreground="{DynamicResource TextMutedBrush}"
                                        VerticalAlignment="Center" Margin="12,0,0,0" FontSize="12" />
                         </Grid>
@@ -495,11 +485,11 @@
                                   FontSize="12.5" Click="NodeNameSearchToggle_Click" />
                     </StackPanel>
 
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,4" VerticalAlignment="Center">
                         <Button x:Name="RefreshMarketOnlineBtn" Content="↻ 在线更新列表" Style="{StaticResource SecondaryButtonStyle}"
                                 Padding="12,7" FontSize="12.5" Click="RefreshMarketOnlineBtn_Click" />
                     </StackPanel>
-                </Grid>
+                </WrapPanel>
             </Border>
 
             <!-- Market Plugins Virtualized List -->

@@ -5,11 +5,22 @@
         WindowStartupLocation="CenterScreen"
         Icon="pack://application:,,,/Assets/app.ico"
         Background="{DynamicResource BgDeepBrush}"
+        FontFamily="Segoe UI, Microsoft YaHei UI" UseLayoutRounding="True"
         PreviewKeyDown="Window_PreviewKeyDown">
     <Window.Resources>
+        <Style x:Key="RailIcon" TargetType="Path">
+            <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+            <Setter Property="StrokeThickness" Value="1.8" />
+            <Setter Property="StrokeStartLineCap" Value="Round" />
+            <Setter Property="StrokeEndLineCap" Value="Round" />
+            <Setter Property="StrokeLineJoin" Value="Round" />
+            <Setter Property="Width" Value="24" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+        </Style>
         <Style x:Key="RailNavButtonStyle" TargetType="Button">
-            <Setter Property="Width" Value="56" />
-            <Setter Property="Height" Value="48" />
+            <Setter Property="Width" Value="54" />
+            <Setter Property="Height" Value="50" />
             <Setter Property="Margin" Value="0,0,0,4" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
@@ -18,13 +29,17 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="12">
+                        <Grid Background="Transparent">
+                            <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="12" />
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
+                        </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BgElevatedBrush}" />
                                 <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter Property="Opacity" Value="0.68" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -33,6 +48,7 @@
         </Style>
 
         <Style x:Key="RailNavButtonActiveStyle" TargetType="Button" BasedOn="{StaticResource RailNavButtonStyle}">
+            <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource AccentPrimaryBrush}" />
         </Style>
@@ -49,11 +65,11 @@
             <!-- Slim Fluent Left Navigation Rail -->
             <Border x:Name="NavRail" Grid.Column="0" Background="{DynamicResource RailBgBrush}"
                     BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,1,0">
-                <DockPanel LastChildFill="False" Margin="0,12,0,12">
+                <DockPanel LastChildFill="False" Margin="0,10,0,8">
                     <!-- Brand Icon -->
                     <Border DockPanel.Dock="Top" Width="36" Height="36" CornerRadius="10" ClipToBounds="True"
                             HorizontalAlignment="Center" Margin="0,0,0,12" ToolTip="ComfyEverywhere">
-                        <Image Source="pack://application:,,,/Assets/icon.png" Stretch="UniformToFill" />
+                        <Image RenderOptions.BitmapScalingMode="HighQuality" Source="pack://application:,,,/Assets/icon.png" Stretch="UniformToFill" />
                     </Border>
 
                     <!-- Main Tabs -->
@@ -62,59 +78,59 @@
                                 Click="Nav_Click" Tag="Backend" ToolTip="本地 ComfyUI 后端管理 (Ctrl+1)">
                             <Grid Width="52" Height="44">
                                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <TextBlock Text="▶" FontSize="15" HorizontalAlignment="Center" />
-                                    <TextBlock Text="后端" FontSize="10.5" Margin="0,2,0,0" HorizontalAlignment="Center" />
+                                    <Path Style="{StaticResource RailIcon}" Data="M5 3.5 H19 Q21 3.5 21 5.5 V8.5 Q21 10.5 19 10.5 H5 Q3 10.5 3 8.5 V5.5 Q3 3.5 5 3.5 Z M5 13.5 H19 Q21 13.5 21 15.5 V18.5 Q21 20.5 19 20.5 H5 Q3 20.5 3 18.5 V15.5 Q3 13.5 5 13.5 Z M7 7 H8 M7 17 H8" />
+                                    <TextBlock Text="后端" FontSize="11" Margin="0,1,0,0" HorizontalAlignment="Center" />
                                 </StackPanel>
                                 <Ellipse x:Name="RailBackendDot" Width="7" Height="7" Fill="{DynamicResource TextMutedBrush}"
-                                         HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,4,5,0" />
+                                         HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,1,3,0" />
                             </Grid>
                         </Button>
 
                         <Button x:Name="NavWorkspaceBtn" Style="{StaticResource RailNavButtonActiveStyle}"
                                 Click="Nav_Click" Tag="Workspace" ToolTip="工作台 (Ctrl+2)">
                             <StackPanel HorizontalAlignment="Center">
-                                <TextBlock Text="▦" FontSize="16" HorizontalAlignment="Center" />
-                                <TextBlock Text="工作台" FontSize="10.5" Margin="0,1,0,0" HorizontalAlignment="Center" />
+                                <Path Style="{StaticResource RailIcon}" Data="M4 3 H10 V10 H3 V4 Q3 3 4 3 Z M14 3 H20 Q21 3 21 4 V10 H14 Z M3 14 H10 V21 H4 Q3 21 3 20 Z M14 14 H21 V20 Q21 21 20 21 H14 Z" />
+                                <TextBlock Text="工作台" FontSize="11" Margin="0,1,0,0" HorizontalAlignment="Center" />
                             </StackPanel>
                         </Button>
 
                         <Button x:Name="NavLoraBtn" Style="{StaticResource RailNavButtonStyle}"
                                 Click="Nav_Click" Tag="LoraManager" ToolTip="LoRA 管理器 (Ctrl+3)">
                             <StackPanel HorizontalAlignment="Center">
-                                <TextBlock Text="❖" FontSize="16" HorizontalAlignment="Center" />
-                                <TextBlock Text="LoRA" FontSize="10.5" Margin="0,1,0,0" HorizontalAlignment="Center" />
+                                <Path Style="{StaticResource RailIcon}" Data="M12 2 L22 7 12 12 2 7 Z M2.5 12 L12 17 21.5 12 M2.5 17 L12 22 21.5 17" />
+                                <TextBlock Text="LoRA" FontSize="11" Margin="0,1,0,0" HorizontalAlignment="Center" />
                             </StackPanel>
                         </Button>
 
                         <Button x:Name="NavAutoBatchBtn" Style="{StaticResource RailNavButtonStyle}"
                                 Click="Nav_Click" Tag="AutoBatch" ToolTip="自动化批量生图 (Ctrl+4)">
                             <StackPanel HorizontalAlignment="Center">
-                                <TextBlock Text="⚡" FontSize="16" HorizontalAlignment="Center" />
-                                <TextBlock Text="批量" FontSize="10.5" Margin="0,1,0,0" HorizontalAlignment="Center" />
+                                <Path Style="{StaticResource RailIcon}" Data="M14 2 L4 14 H11 L10 22 20 10 H13 Z" />
+                                <TextBlock Text="批量" FontSize="11" Margin="0,1,0,0" HorizontalAlignment="Center" />
                             </StackPanel>
                         </Button>
 
                         <Button x:Name="NavPluginsBtn" Style="{StaticResource RailNavButtonStyle}"
                                 Click="Nav_Click" Tag="Plugins" ToolTip="插件管理器 (Ctrl+5)">
                             <StackPanel HorizontalAlignment="Center">
-                                <TextBlock Text="◈" FontSize="16" HorizontalAlignment="Center" />
-                                <TextBlock Text="插件" FontSize="10.5" Margin="0,1,0,0" HorizontalAlignment="Center" />
+                                <Path Style="{StaticResource RailIcon}" Data="M4 4 H9 A3 3 0 1 1 15 4 H20 V9 A3 3 0 1 0 20 15 V20 H15 A3 3 0 1 0 9 20 H4 V15 A3 3 0 1 1 4 9 Z" />
+                                <TextBlock Text="插件" FontSize="11" Margin="0,1,0,0" HorizontalAlignment="Center" />
                             </StackPanel>
                         </Button>
 
                         <Button x:Name="NavGalleryBtn" Style="{StaticResource RailNavButtonStyle}"
                                 Click="Nav_Click" Tag="Gallery" ToolTip="远程画廊 (Ctrl+6)">
                             <StackPanel HorizontalAlignment="Center">
-                                <TextBlock Text="▣" FontSize="16" HorizontalAlignment="Center" />
-                                <TextBlock Text="画廊" FontSize="10.5" Margin="0,1,0,0" HorizontalAlignment="Center" />
+                                <Path Style="{StaticResource RailIcon}" Data="M6 3 H18 Q21 3 21 6 V18 Q21 21 18 21 H6 Q3 21 3 18 V6 Q3 3 6 3 Z M3 17 L8 12 12 16 17 10 21 14 M9 7 A1 1 0 1 1 7 7 A1 1 0 1 1 9 7" />
+                                <TextBlock Text="画廊" FontSize="11" Margin="0,1,0,0" HorizontalAlignment="Center" />
                             </StackPanel>
                         </Button>
 
                         <Button x:Name="NavSettingsBtn" Style="{StaticResource RailNavButtonStyle}"
                                 Click="Nav_Click" Tag="Settings" ToolTip="设置与控制 (Ctrl+7)">
                             <StackPanel HorizontalAlignment="Center">
-                                <TextBlock Text="⚙" FontSize="16" HorizontalAlignment="Center" />
-                                <TextBlock Text="设置" FontSize="10.5" Margin="0,1,0,0" HorizontalAlignment="Center" />
+                                <Path Style="{StaticResource RailIcon}" Data="M3 6 H6 M12 6 H21 M3 12 H13 M19 12 H21 M3 18 H6 M12 18 H21 M11 6 A2 2 0 1 1 7 6 A2 2 0 1 1 11 6 M18 12 A2 2 0 1 1 14 12 A2 2 0 1 1 18 12 M11 18 A2 2 0 1 1 7 18 A2 2 0 1 1 11 18" />
+                                <TextBlock Text="设置" FontSize="11" Margin="0,1,0,0" HorizontalAlignment="Center" />
                             </StackPanel>
                         </Button>
                     </StackPanel>
@@ -124,13 +140,13 @@
                         <Button x:Name="RailPerfBtn" Style="{StaticResource RailNavButtonStyle}" Height="50" Margin="0,0,0,4"
                                 Click="CyclePerfMode_Click" ToolTip="一键切换节点图性能模式（极速 / 平衡 / 画质）">
                             <StackPanel HorizontalAlignment="Center">
-                                <TextBlock Text="⚡" FontSize="15" HorizontalAlignment="Center" />
-                                <TextBlock x:Name="RailPerfLabel" Text="平衡" FontSize="10" Margin="0,1,0,0" HorizontalAlignment="Center" />
+                                <Path Style="{StaticResource RailIcon}" Data="M4 18 A9 9 0 1 1 20 18 Z M12 14 L16 9" />
+                                <TextBlock x:Name="RailPerfLabel" Text="平衡" FontSize="11" Margin="0,1,0,0" HorizontalAlignment="Center" />
                             </StackPanel>
                         </Button>
-                        <Button Style="{StaticResource RailNavButtonStyle}" Height="42" Margin="0,0,0,4"
+                        <Button Style="{StaticResource RailNavButtonStyle}" Height="34" Margin="0,0,0,4"
                                 Click="ToggleFullscreenBtn_Click" ToolTip="全屏沉浸模式 (F11)">
-                            <TextBlock Text="⛶" FontSize="16" />
+                            <Path Style="{StaticResource RailIcon}" Data="M4 9 V4 H9 M15 4 H20 V9 M4 15 V20 H9 M15 20 H20 V15" />
                         </Button>
                         <Border Width="34" Height="24" CornerRadius="12" Background="{DynamicResource BgElevatedBrush}"
                                 ToolTip="ComfyUI 连接状态" HorizontalAlignment="Center">
@@ -250,10 +266,10 @@
         <!-- Right-Edge Lightweight Floating Chat Bubble Notification (Never blocks buttons!) -->
         <Border x:Name="BubbleToast" Visibility="Collapsed" IsHitTestVisible="False"
                 HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,18,0" MaxWidth="360"
-                Background="{DynamicResource BubbleBgBrush}" BorderBrush="{DynamicResource AccentPrimaryBrush}"
-                BorderThickness="1.2" CornerRadius="16,16,4,16" Padding="14,10">
+                Background="{DynamicResource BubbleBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                BorderThickness="1" CornerRadius="12" Padding="14,10">
             <Border.Effect>
-                <DropShadowEffect Color="#000000" BlurRadius="18" ShadowDepth="4" Opacity="0.45" />
+                <DropShadowEffect Color="#000000" BlurRadius="14" ShadowDepth="3" Opacity="0.16" />
             </Border.Effect>
             <Grid>
                 <Grid.ColumnDefinitions>

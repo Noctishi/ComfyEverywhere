@@ -4,16 +4,16 @@
              xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
              Background="{DynamicResource BgDeepBrush}">
     <Grid>
-        <wv2:WebView2 x:Name="WebView" DefaultBackgroundColor="#0B0E17" />
+        <wv2:WebView2 x:Name="WebView" DefaultBackgroundColor="#0D0F16" />
 
         <!-- Subtle Loading Overlay -->
-        <Border x:Name="LoadingOverlay" Visibility="Collapsed" Background="#CC0B0E17" IsHitTestVisible="False">
+        <Border x:Name="LoadingOverlay" Visibility="Collapsed" Background="{DynamicResource BgDeepBrush}" IsHitTestVisible="False">
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                 <Border Width="52" Height="52" CornerRadius="14" ClipToBounds="True" Margin="0,0,0,14" HorizontalAlignment="Center">
-                    <Image Source="pack://application:,,,/Assets/icon.png" Stretch="UniformToFill" />
+                    <Image Source="pack://application:,,,/Assets/icon.png" RenderOptions.BitmapScalingMode="HighQuality" Stretch="UniformToFill" />
                 </Border>
-                <TextBlock Text="正在连接 ComfyUI 工作台..." Foreground="#F1F5FF" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Center" />
-                <TextBlock x:Name="LoadingUrlText" Foreground="#98A4C2" FontSize="12" Margin="0,6,0,0" HorizontalAlignment="Center" />
+                <TextBlock Text="正在连接 ComfyUI 工作台" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                <TextBlock x:Name="LoadingUrlText" MaxWidth="480" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,6,0,0" HorizontalAlignment="Center" />
             </StackPanel>
         </Border>
 

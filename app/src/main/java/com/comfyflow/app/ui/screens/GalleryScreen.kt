@@ -319,7 +319,7 @@ fun GalleryScreen(
                                 Button(
                                     onClick = onRefresh,
                                     shape = RoundedCornerShape(12.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = colors.accentPrimary)
+                                    colors = ButtonDefaults.buttonColors(containerColor = colors.actionFill, contentColor = Color.White)
                                 ) {
                                     Text("重新加载", color = Color.White)
                                 }
@@ -1052,7 +1052,7 @@ private fun GallerySourceConfigSheet(
             Button(
                 onClick = { onSave(buildDraft()) },
                 shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = colors.accentPrimary),
+                colors = ButtonDefaults.buttonColors(containerColor = colors.actionFill, contentColor = Color.White),
                 modifier = Modifier.fillMaxWidth().height(46.dp)
             ) {
                 Text("保存并应用", color = Color.White, fontWeight = FontWeight.SemiBold)
@@ -1075,7 +1075,7 @@ private fun GallerySourceToggleCard(
     Surface(
         color = colors.surfaceElevated,
         border = BorderStroke(
-            width = if (isActive) 1.5.dp else 1.dp,
+            width = 1.dp,
             color = if (isActive) colors.accentPrimary else colors.borderSubtle
         ),
         shape = RoundedCornerShape(14.dp),

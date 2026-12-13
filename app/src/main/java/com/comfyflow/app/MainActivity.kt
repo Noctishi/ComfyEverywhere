@@ -21,6 +21,13 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -915,7 +922,7 @@ private fun LoraTopBar(
                 LoraCategory.entries.forEach { category ->
                     val selected = activeCategory == category
                     Surface(
-                        color = if (selected) colors.accentPrimary else colors.surfaceElevated,
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else colors.surfaceElevated,
                         border = BorderStroke(
                             1.dp,
                             if (selected) colors.accentPrimary else colors.borderSubtle
@@ -926,7 +933,7 @@ private fun LoraTopBar(
                         Text(
                             text = category.label,
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (selected) Color.White else colors.textSecondary,
+                            color = if (selected) colors.accentPrimary else colors.textSecondary,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                             modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
                         )
@@ -1042,7 +1049,7 @@ private fun WebViewOverlayFeedback(
                     Button(
                         onClick = onRetry,
                         shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.accentPrimary)
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.actionFill, contentColor = Color.White)
                     ) {
                         Text("重新加载", color = Color.White)
                     }
@@ -1076,7 +1083,7 @@ private fun ModernBottomBar(
 
     Surface(
         color = colors.surfaceCard,
-        border = BorderStroke(1.dp, colors.borderSubtle),
+        tonalElevation = 0.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -1084,33 +1091,47 @@ private fun ModernBottomBar(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp)
+                .selectableGroup()
+                .padding(horizontal = 6.dp, vertical = 4.dp)
         ) {
             items.forEach { (tab, icon) ->
                 val selected = tab == activeTab
+                val emphasis by animateFloatAsState(
+                    targetValue = if (selected) 1f else 0f,
+                    animationSpec = tween(180),
+                    label = "Tab emphasis"
+                )
+                val ink by animateColorAsState(
+                    targetValue = if (selected) colors.accentPrimary else colors.textSecondary,
+                    animationSpec = tween(150),
+                    label = "Tab tint"
+                )
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(14.dp))
-                        .clickable { onSelectTab(tab) }
+                        .selectable(selected = selected, role = Role.Tab) { onSelectTab(tab) }
                         .padding(vertical = 6.dp)
                 ) {
                     Box(contentAlignment = Alignment.TopEnd) {
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
+                                .graphicsLayer {
+                                    scaleX = 1f + 0.07f * emphasis
+                                    scaleY = scaleX
+                                }
                                 .background(
-                                    if (selected) colors.accentPrimary.copy(alpha = 0.16f)
-                                    else Color.Transparent
+                                    colors.accentPrimary.copy(alpha = 0.15f * emphasis),
+                                    RoundedCornerShape(12.dp)
                                 )
                                 .padding(horizontal = 12.dp, vertical = 4.dp)
                         ) {
                             Icon(
                                 imageVector = icon,
-                                contentDescription = tab.label,
-                                tint = if (selected) colors.accentPrimary else colors.textSecondary,
+                                contentDescription = null,
+                                tint = ink,
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -1136,7 +1157,7 @@ private fun ModernBottomBar(
                     Text(
                         text = tab.label,
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (selected) colors.accentPrimary else colors.textSecondary,
+                        color = ink,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                     )
                 }

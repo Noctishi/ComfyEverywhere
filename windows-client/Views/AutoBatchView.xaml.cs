@@ -274,7 +274,7 @@ public partial class AutoBatchView : UserControl
         finally
         {
             ScanQueueBtn.IsEnabled = true;
-            ScanQueueBtn.Content = "🔍 扫描目录并生成任务队列";
+            ScanQueueBtn.Content = "扫描目录并生成任务队列";
         }
     }
 

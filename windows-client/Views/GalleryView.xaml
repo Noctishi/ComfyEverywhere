@@ -13,26 +13,22 @@
         <!-- Header Source Switcher Bar -->
         <Border Grid.Row="0" Background="{DynamicResource BgSurfaceBrush}"
                 BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="16,11">
-            <DockPanel LastChildFill="False">
-                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+            <WrapPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,4,10,0" VerticalAlignment="Center">
                     <Button x:Name="SrcHistoryBtn" Content="ComfyUI 历史" Style="{StaticResource PillButtonActiveStyle}" Margin="0,0,6,0" Click="Source_Click" Tag="ComfyHistory" />
                     <Button x:Name="SrcLocalBtn" Content="本地文件夹" Style="{StaticResource PillButtonStyle}" Margin="0,0,6,0" Click="Source_Click" Tag="LocalFolder" />
                     <Button x:Name="SrcSmbBtn" Content="SMB 共享" Style="{StaticResource PillButtonStyle}" Margin="0,0,6,0" Click="Source_Click" Tag="Smb" />
                     <Button x:Name="SrcFtpBtn" Content="FTP 远程" Style="{StaticResource PillButtonStyle}" Margin="0,0,6,0" Click="Source_Click" Tag="Ftp" />
                     <Button x:Name="SrcWebDavBtn" Content="WebDAV" Style="{StaticResource PillButtonStyle}" Margin="0,0,14,0" Click="Source_Click" Tag="WebDav" />
-
-                    <Border Background="{DynamicResource BgElevatedBrush}" CornerRadius="10" Padding="9,3" VerticalAlignment="Center">
-                        <TextBlock Text="⚡ 零本地缓存 · 纯内存浏览" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" />
-                    </Border>
                 </StackPanel>
 
-                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
-                    <TextBlock x:Name="SummaryText" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
+                <StackPanel Orientation="Horizontal" Margin="0,4,0,0" VerticalAlignment="Center">
+                    <TextBlock x:Name="SummaryText" ToolTip="图片仅在内存中浏览，不写入本地缓存" MaxWidth="300" TextTrimming="CharacterEllipsis" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
                                VerticalAlignment="Center" Margin="0,0,12,0" />
                     <Button Content="画廊设置" Style="{StaticResource SecondaryButtonStyle}" Padding="11,6" Margin="0,0,8,0" Click="OpenConfig_Click" />
                     <Button Content="↻ 刷新" Style="{StaticResource PrimaryButtonStyle}" Padding="12,6" Click="Refresh_Click" />
                 </StackPanel>
-            </DockPanel>
+            </WrapPanel>
         </Border>
 
         <!-- Directory Navigation & File Management Bar (Local / SMB / FTP / WebDAV) -->

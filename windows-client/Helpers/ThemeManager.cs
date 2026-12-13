@@ -40,44 +40,44 @@ public static class ThemeManager
 
         if (dark)
         {
-            SetBrush(res, "BgDeepBrush", "#0B0E17");
-            SetBrush(res, "BgSurfaceBrush", "#121624");
-            SetBrush(res, "BgElevatedBrush", "#1A2034");
-            SetBrush(res, "BgCardHoverBrush", "#222A42");
-            SetBrush(res, "RailBgBrush", "#0E121F");
-            SetBrush(res, "BorderSubtleBrush", "#26304A");
-            SetBrush(res, "TextPrimaryBrush", "#F1F5FF");
-            SetBrush(res, "TextSecondaryBrush", "#98A4C2");
-            SetBrush(res, "TextMutedBrush", "#667291");
-            SetBrush(res, "AccentPrimaryBrush", "#7C6CFF");
-            SetBrush(res, "AccentPrimaryHoverBrush", "#9284FF");
-            SetBrush(res, "AccentSoftBrush", "#232148");
-            SetBrush(res, "AccentCyanBrush", "#38BDF8");
-            SetBrush(res, "SuccessBrush", "#22C55E");
-            SetBrush(res, "WarningBrush", "#F59E0B");
-            SetBrush(res, "DangerBrush", "#EF4444");
-            SetBrush(res, "InputBgBrush", "#0F1320");
-            SetBrush(res, "BubbleBgBrush", "#1B2238");
+            SetBrush(res, "BgDeepBrush", "#0D0F16");
+            SetBrush(res, "BgSurfaceBrush", "#161922");
+            SetBrush(res, "BgElevatedBrush", "#202430");
+            SetBrush(res, "BgCardHoverBrush", "#292F40");
+            SetBrush(res, "RailBgBrush", "#12151E");
+            SetBrush(res, "BorderSubtleBrush", "#303544");
+            SetBrush(res, "TextPrimaryBrush", "#F4F6FF");
+            SetBrush(res, "TextSecondaryBrush", "#B7BFD3");
+            SetBrush(res, "TextMutedBrush", "#929CB4");
+            SetBrush(res, "AccentPrimaryBrush", "#AFA5FF");
+            SetBrush(res, "AccentPrimaryHoverBrush", "#7364EB");
+            SetBrush(res, "AccentSoftBrush", "#2C294D");
+            SetBrush(res, "AccentCyanBrush", "#71D9F8");
+            SetBrush(res, "SuccessBrush", "#53D9AE");
+            SetBrush(res, "WarningBrush", "#FBC378");
+            SetBrush(res, "DangerBrush", "#FF8999");
+            SetBrush(res, "InputBgBrush", "#10131C");
+            SetBrush(res, "BubbleBgBrush", "#1D2130");
         }
         else
         {
-            SetBrush(res, "BgDeepBrush", "#F4F6FB");
+            SetBrush(res, "BgDeepBrush", "#F3F5FA");
             SetBrush(res, "BgSurfaceBrush", "#FFFFFF");
-            SetBrush(res, "BgElevatedBrush", "#EEF1F8");
-            SetBrush(res, "BgCardHoverBrush", "#E3E8F4");
-            SetBrush(res, "RailBgBrush", "#EAEFF9");
-            SetBrush(res, "BorderSubtleBrush", "#D3DBE9");
-            SetBrush(res, "TextPrimaryBrush", "#141A29");
-            SetBrush(res, "TextSecondaryBrush", "#515E7A");
-            SetBrush(res, "TextMutedBrush", "#7F8CA8");
-            SetBrush(res, "AccentPrimaryBrush", "#6252F6");
-            SetBrush(res, "AccentPrimaryHoverBrush", "#7668FA");
-            SetBrush(res, "AccentSoftBrush", "#E7E4FF");
-            SetBrush(res, "AccentCyanBrush", "#0284C7");
-            SetBrush(res, "SuccessBrush", "#16A34A");
-            SetBrush(res, "WarningBrush", "#D97706");
-            SetBrush(res, "DangerBrush", "#DC2626");
-            SetBrush(res, "InputBgBrush", "#F8FAFF");
+            SetBrush(res, "BgElevatedBrush", "#F0F2F8");
+            SetBrush(res, "BgCardHoverBrush", "#E6EAF5");
+            SetBrush(res, "RailBgBrush", "#FBFCFF");
+            SetBrush(res, "BorderSubtleBrush", "#D9DEEA");
+            SetBrush(res, "TextPrimaryBrush", "#171A2B");
+            SetBrush(res, "TextSecondaryBrush", "#505B73");
+            SetBrush(res, "TextMutedBrush", "#647089");
+            SetBrush(res, "AccentPrimaryBrush", "#5644C9");
+            SetBrush(res, "AccentPrimaryHoverBrush", "#5240CA");
+            SetBrush(res, "AccentSoftBrush", "#ECE9FF");
+            SetBrush(res, "AccentCyanBrush", "#006E91");
+            SetBrush(res, "SuccessBrush", "#087854");
+            SetBrush(res, "WarningBrush", "#975300");
+            SetBrush(res, "DangerBrush", "#BE2346");
+            SetBrush(res, "InputBgBrush", "#F8F9FD");
             SetBrush(res, "BubbleBgBrush", "#FFFFFF");
         }
 

@@ -169,11 +169,11 @@ public partial class SettingsView : UserControl
 
         var items = new (string Key, string Icon, string Title, string Sub, string Badge)[]
         {
-            ("Workspace", "▦", "工作台与性能", "快捷控制 · 加速引擎", s.PerformanceMode.DisplayLabel()),
-            ("Appearance", "🎨", "外观与交互", "主题 · 联动 · 浏览器", s.ThemeMode == ThemeMode.Light ? "亮色" : "暗色"),
-            ("Servers", "🌐", "服务器连接", "ComfyUI 多端配置", $"{_config.Data.Profiles.Count} 台"),
-            ("Gallery", "▣", "画廊数据源", "本地 · SMB · FTP · DAV", $"{enabledGalleryCount} 开启"),
-            ("Developer", "🧩", "更新与开发", "OTA 升级 · 插件文档", $"v{UpdateService.GetCurrentVersionString()}")
+            ("Workspace", "\uE80A", "工作台与性能", "快捷控制 · 加速引擎", s.PerformanceMode.DisplayLabel()),
+            ("Appearance", "\uE790", "外观与交互", "主题 · 联动 · 浏览器", s.ThemeMode == ThemeMode.Light ? "亮色" : "暗色"),
+            ("Servers", "\uE774", "服务器连接", "ComfyUI 多端配置", $"{_config.Data.Profiles.Count} 台"),
+            ("Gallery", "\uEB9F", "画廊数据源", "本地与远程图库", $"{enabledGalleryCount} 开启"),
+            ("Developer", "\uE943", "更新与开发", "OTA 升级 · 插件文档", $"v{UpdateService.GetCurrentVersionString()}")
         };
 
         foreach (var it in items)
@@ -197,20 +197,20 @@ public partial class SettingsView : UserControl
         switch (_activeL1)
         {
             case "Workspace":
-                Level2HeaderTitle.Text = "二级目录 · 工作台与性能";
-                AddL2Item("Performance", "⚡", "节点图性能加速引擎", "百节点防卡顿与帧率调优", s.PerformanceMode.DisplayLabel());
-                AddL2Item("WorkspaceControls", "▦", "工作台快捷控制", "应用库、视图切换与全屏", "");
+                Level2HeaderTitle.Text = "工作台与性能";
+                AddL2Item("Performance", "\uE945", "节点图性能加速引擎", "百节点防卡顿与帧率调优", s.PerformanceMode.DisplayLabel());
+                AddL2Item("WorkspaceControls", "\uE80A", "工作台快捷控制", "应用库、视图切换与全屏", "");
                 break;
 
             case "Appearance":
-                Level2HeaderTitle.Text = "二级目录 · 外观与交互";
-                AddL2Item("Theme", "🌗", "软件主题颜色", "暗色与亮色双套主题", s.ThemeMode == ThemeMode.Light ? "亮色" : "暗色");
-                AddL2Item("Interaction", "⇄", "工作台与 LoRA 联动", "应用模式自动跳转偏好", "");
-                AddL2Item("Browser", "🌐", "外部链接打开方式", "内置浏览器或系统浏览器", s.BrowserMode.ToString());
+                Level2HeaderTitle.Text = "外观与交互";
+                AddL2Item("Theme", "\uE793", "软件主题颜色", "暗色与亮色双套主题", s.ThemeMode == ThemeMode.Light ? "亮色" : "暗色");
+                AddL2Item("Interaction", "\uE8AB", "工作台与 LoRA 联动", "应用模式自动跳转偏好", "");
+                AddL2Item("Browser", "\uE774", "外部链接打开方式", "内置浏览器或系统浏览器", s.BrowserMode.ToString());
                 break;
 
             case "Servers":
-                Level2HeaderTitle.Text = "二级目录 · 服务器列表";
+                Level2HeaderTitle.Text = "服务器列表";
                 var activeId = _config.ActiveProfile?.Id;
                 foreach (var prof in _config.Data.Profiles)
                 {
@@ -218,7 +218,7 @@ public partial class SettingsView : UserControl
                     var key = $"Server:{prof.Id}";
                     var badge = isCur ? "当前" : (prof.LastLatencyMs.HasValue ? $"{prof.LastLatencyMs}ms" : "");
                     var profCopy = prof;
-                    AddL2Item(key, isCur ? "●" : "○", prof.Name, prof.BaseUrl, badge, () =>
+                    AddL2Item(key, isCur ? "\uEA3B" : "\uEA3A", prof.Name, prof.BaseUrl, badge, () =>
                     {
                         PopulateServerEditor(profCopy);
                         _activeL2 = key;
@@ -228,23 +228,23 @@ public partial class SettingsView : UserControl
                 }
                 if (_activeL2 == "Server:NEW")
                 {
-                    AddL2Item("Server:NEW", "+", "新增服务器配置", "填写 URL 与认证信息", "草稿");
+                    AddL2Item("Server:NEW", "\uE710", "新增服务器配置", "填写 URL 与认证信息", "草稿");
                 }
                 break;
 
             case "Gallery":
-                Level2HeaderTitle.Text = "二级目录 · 画廊数据源";
-                AddL2Item("GalleryHistory", "🕒", "ComfyUI 历史画廊", "直读服务器 /history", g.EnableComfyHistory ? "已开启" : "关闭");
-                AddL2Item("GalleryLocal", "📁", "本地文件夹画廊", "电脑本地图片库管理", g.EnableLocalFolder ? "已开启" : "关闭");
-                AddL2Item("GallerySmb", "🖧", "SMB 网络共享", "局域网 / FRP 共享目录", g.EnableSmb ? "已开启" : "关闭");
-                AddL2Item("GalleryFtp", "📡", "FTP 远程目录", "支持 UTF-8 与 PASV", g.EnableFtp ? "已开启" : "关闭");
-                AddL2Item("GalleryWebDav", "☁", "WebDAV 网盘 / NAS", "Alist / 群晖 / PikPak", g.EnableWebDav ? "已开启" : "关闭");
+                Level2HeaderTitle.Text = "画廊数据源";
+                AddL2Item("GalleryHistory", "\uE81C", "ComfyUI 历史画廊", "直读服务器 /history", g.EnableComfyHistory ? "已开启" : "关闭");
+                AddL2Item("GalleryLocal", "\uE8B7", "本地文件夹画廊", "电脑本地图片库管理", g.EnableLocalFolder ? "已开启" : "关闭");
+                AddL2Item("GallerySmb", "\uE968", "SMB 网络共享", "局域网 / FRP 共享目录", g.EnableSmb ? "已开启" : "关闭");
+                AddL2Item("GalleryFtp", "\uE839", "FTP 远程目录", "支持 UTF-8 与 PASV", g.EnableFtp ? "已开启" : "关闭");
+                AddL2Item("GalleryWebDav", "\uE753", "WebDAV 网盘 / NAS", "Alist / 群晖 / PikPak", g.EnableWebDav ? "已开启" : "关闭");
                 break;
 
             case "Developer":
-                Level2HeaderTitle.Text = "二级目录 · 更新与开发";
-                AddL2Item("AppUpdate", "🔄", "软件更新 (OTA)", "自动检测 GitHub 并在线升级", s.AutoCheckUpdates ? "自动" : "手动");
-                AddL2Item("DevDocs", "📘", "插件开发文档与 Skill", "社区扩展指南与版本主页", $"v{UpdateService.GetCurrentVersionString()}");
+                Level2HeaderTitle.Text = "更新与开发";
+                AddL2Item("AppUpdate", "\uE895", "软件更新 (OTA)", "自动检测 GitHub 并在线升级", s.AutoCheckUpdates ? "自动" : "手动");
+                AddL2Item("DevDocs", "\uE82D", "插件开发文档与 Skill", "社区扩展指南与版本主页", $"v{UpdateService.GetCurrentVersionString()}");
                 break;
         }
     }
@@ -277,14 +277,14 @@ public partial class SettingsView : UserControl
         };
 
         var grid = new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(23) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
 
         var iconTb = new TextBlock
         {
             Text = icon,
+            FontFamily = new FontFamily("Segoe MDL2 Assets"),
             FontSize = 14.5,
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Left
@@ -333,21 +333,14 @@ public partial class SettingsView : UserControl
             pill.Child = pillTxt;
             Grid.SetColumn(pill, 2);
             grid.Children.Add(pill);
+            // Keep titles legible when the window is too narrow for two columns of badges.
+            grid.SizeChanged += (_, _) =>
+                pill.Visibility = grid.ActualWidth >= 218 ? Visibility.Visible : Visibility.Collapsed;
         }
-
-        var arrow = new TextBlock
-        {
-            Text = "›",
-            FontSize = 15,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        arrow.SetResourceReference(TextBlock.ForegroundProperty, isActive ? "AccentPrimaryBrush" : "TextMutedBrush");
-        Grid.SetColumn(arrow, 3);
 
         grid.Children.Add(iconTb);
         grid.Children.Add(textStack);
-        grid.Children.Add(arrow);
+        btn.ToolTip = string.IsNullOrEmpty(badge) ? title : $"{title} · {badge}";
         btn.Content = grid;
         return btn;
     }

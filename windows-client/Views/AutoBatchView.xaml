@@ -13,10 +13,10 @@
                 BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="16,12">
             <DockPanel LastChildFill="False">
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
-                    <TextBlock Text="⚡ 自动化批量生图" FontSize="15.5" FontWeight="Bold"
+                    <TextBlock Text="批量生图" FontSize="15.5" FontWeight="Bold"
                                Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
                     <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="10" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center">
-                        <TextBlock Text="LoRA 目录层级 + 编号组合规则" FontSize="11" FontWeight="SemiBold"
+                        <TextBlock Text="LoRA 目录与组合规则" FontSize="11" FontWeight="SemiBold"
                                    Foreground="{DynamicResource AccentPrimaryBrush}" />
                     </Border>
                 </StackPanel>
@@ -24,7 +24,7 @@
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
                     <!-- Target LoRA Node Picker -->
                     <Border Background="{DynamicResource BgElevatedBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                            BorderThickness="1" CornerRadius="16" Padding="10,0,4,0" Margin="0,0,8,0">
+                            BorderThickness="1" CornerRadius="9" Padding="10,0,4,0" Margin="0,0,8,0">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Ellipse x:Name="NodeDot" Width="8" Height="8" Fill="{DynamicResource TextMutedBrush}" Margin="0,0,6,0" />
                             <ComboBox x:Name="TargetNodeCombo" Width="195" BorderThickness="0" Background="Transparent"
@@ -53,7 +53,8 @@
                     BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,1,0">
                 <Grid>
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="*" />
+                        <RowDefinition Height="*" MinHeight="156" />
+                        <RowDefinition Height="2*" MaxHeight="380" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
@@ -140,8 +141,8 @@
                     </Grid>
 
                     <!-- Lower: Sort, Rule Engine & Batch Parameters -->
-                    <Border Grid.Row="1" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0"
-                            Background="{DynamicResource BgDeepBrush}" Padding="12,10">
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Background="{DynamicResource BgDeepBrush}"
+                                  BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="12,10,12,0">
                         <StackPanel>
                             <TextBlock Text="2. 排序与组合规则" FontSize="12.5" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
@@ -153,7 +154,7 @@
                                 <ComboBoxItem Content="仅当前选中目录（不含子目录）" Tag="CurrentFolderOnly" />
                             </ComboBox>
 
-                            <TextBlock Text="LoRA 排序方式（同步 LoRA 管理器 13 种排序）" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                            <TextBlock Text="LoRA 排序方式" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
                             <ComboBox x:Name="SortCombo" Style="{StaticResource ModernComboBoxStyle}" Margin="0,0,0,8" />
 
                             <TextBlock Text="生成内容（角色基础 / 预设组合）" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
@@ -164,19 +165,19 @@
                                 <ComboBoxItem Content="严格按编号规则 [角色基础N + 服装N-M]" Tag="RulesOnly" />
                             </ComboBox>
 
-                            <CheckBox x:Name="IncludeAccessoriesCheck" Content="自动附带同编号配饰（如配饰1 / 配饰1-2）"
+                            <CheckBox x:Name="IncludeAccessoriesCheck" Content="自动附带同编号配饰"
                                       IsChecked="True" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" Margin="0,0,0,5" />
                             <CheckBox x:Name="IncludeUnclassifiedCheck" Content="未分类 LoRA 使用默认全部触发词执行"
                                       IsChecked="True" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" Margin="0,0,0,8" />
 
                             <!-- Toggleable Post-Generation Auto Rename & Preview Script -->
-                            <Border Background="{DynamicResource BgElevatedBrush}" BorderBrush="{DynamicResource AccentPrimaryBrush}"
+                            <Border Background="{DynamicResource BgSurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
                                     BorderThickness="1" CornerRadius="8" Padding="8,7" Margin="0,0,0,8">
                                 <StackPanel>
                                     <CheckBox x:Name="AutoPostScriptCheck" IsChecked="False"
                                               Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" FontWeight="SemiBold"
                                               ToolTip="开启后，每次生图完成会自动将该组合预设重命名为「套装1」「套装2」…（单 LoRA 内从 1 开始顺延），并将预览图替换为刚刚生成的图片">
-                                        <TextBlock Text="生成后脚本：预设改名「套装1/2/3…」并替换预览图" TextWrapping="Wrap" />
+                                        <TextBlock Text="生成后重命名预设并替换预览图" TextWrapping="Wrap" />
                                     </CheckBox>
                                     <StackPanel Orientation="Horizontal" Margin="20,5,0,0" VerticalAlignment="Center">
                                         <TextBlock Text="命名前缀：" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
@@ -213,11 +214,12 @@
                                     <TextBox x:Name="CooldownSecBox" Text="1.0" Style="{StaticResource ModernTextBoxStyle}" Padding="8,5" FontSize="12" />
                                 </StackPanel>
                             </Grid>
-
-                            <Button x:Name="ScanQueueBtn" Content="🔍 扫描目录并生成任务队列"
-                                    Style="{StaticResource PrimaryButtonStyle}" Padding="12,9" FontSize="13" FontWeight="SemiBold"
-                                    Click="ScanQueue_Click" />
                         </StackPanel>
+                    </ScrollViewer>
+                    <Border Grid.Row="2" Background="{DynamicResource BgDeepBrush}" Padding="12,8,12,10">
+                        <Button x:Name="ScanQueueBtn" Content="扫描目录并生成任务队列"
+                                Style="{StaticResource PrimaryButtonStyle}" Padding="12,9" FontSize="13" FontWeight="SemiBold"
+                                Click="ScanQueue_Click" />
                     </Border>
                 </Grid>
             </Border>
@@ -240,8 +242,8 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
-                        <DockPanel Grid.Row="0" LastChildFill="False">
-                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                        <WrapPanel Grid.Row="0">
+                            <StackPanel Orientation="Horizontal" Margin="0,4,10,0" VerticalAlignment="Center">
                                 <Button x:Name="StartBtn" Content="▶ 开始自动执行" Style="{StaticResource PrimaryButtonStyle}"
                                         Padding="14,7" FontSize="13" FontWeight="SemiBold" Margin="0,0,8,0" Click="StartBatch_Click" />
                                 <Button x:Name="PauseBtn" Content="⏸ 暂停" Style="{StaticResource SecondaryButtonStyle}"
@@ -250,12 +252,12 @@
                                         Padding="12,7" FontSize="12.5" IsEnabled="False" Click="StopBatch_Click" />
                             </StackPanel>
 
-                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Margin="0,4,0,0" VerticalAlignment="Center">
                                 <Button Content="全选" Style="{StaticResource PillButtonStyle}" Padding="9,4" FontSize="11.5" Margin="0,0,5,0" Click="SelectAllTasks_Click" />
                                 <Button Content="反选" Style="{StaticResource PillButtonStyle}" Padding="9,4" FontSize="11.5" Margin="0,0,5,0" Click="InvertSelection_Click" />
                                 <Button Content="重置状态" Style="{StaticResource PillButtonStyle}" Padding="9,4" FontSize="11.5" Click="ResetTaskStates_Click" />
                             </StackPanel>
-                        </DockPanel>
+                    </WrapPanel>
 
                         <Grid Grid.Row="1" Margin="0,10,0,0">
                             <Grid.ColumnDefinitions>
@@ -275,7 +277,7 @@
                 <DockPanel Grid.Row="1" Margin="2,0,2,6">
                     <TextBlock x:Name="SelectedScopeText" Text="当前范围：全部目录" FontSize="12"
                                Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
-                    <TextBlock x:Name="QueueStatsText" DockPanel.Dock="Right" Text="0 个任务" FontSize="12" FontWeight="SemiBold"
+                    <TextBlock x:Name="QueueStatsText" HorizontalAlignment="Right" DockPanel.Dock="Right" Text="0 个任务" FontSize="12" FontWeight="SemiBold"
                                Foreground="{DynamicResource AccentPrimaryBrush}" VerticalAlignment="Center" />
                 </DockPanel>
 
@@ -367,10 +369,14 @@
 
                         <!-- Empty Placeholder -->
                         <StackPanel x:Name="EmptyStatePanel" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
-                            <TextBlock Text="⚡" FontSize="34" HorizontalAlignment="Center" Margin="0,0,0,8" />
-                            <TextBlock Text="选择左侧 LoRA 目录与排序规则，点击「扫描目录并生成任务队列」" FontSize="13.5" FontWeight="SemiBold"
+                            <Border Width="52" Height="52" CornerRadius="16" Background="{DynamicResource AccentSoftBrush}" Margin="0,0,0,12">
+                                <Path Stroke="{DynamicResource AccentPrimaryBrush}" StrokeThickness="2" StrokeLineJoin="Round"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center" Width="24" Height="24"
+                                      Data="M14 2 L4 14 H11 L10 22 20 10 H13 Z" />
+                            </Border>
+                            <TextBlock Text="还没有生成任务" FontSize="13.5" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center" />
-                            <TextBlock Text="系统将严格按照 LoRA 管理器目录层级与排序顺序，自动展开 [角色基础N + 服装N-M] 及预设组合" FontSize="12"
+                            <TextBlock Text="在左侧选择 LoRA 目录与组合规则，然后点击「扫描目录并生成任务队列」。" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="340" FontSize="12"
                                        Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" Margin="0,5,0,0" />
                         </StackPanel>
                     </Grid>
@@ -386,7 +392,7 @@
                         </Grid.RowDefinitions>
                         <DockPanel Grid.Row="0" Margin="0,0,0,4">
                             <TextBlock Text="运行日志" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" />
-                            <Button DockPanel.Dock="Right" Content="清空" Style="{StaticResource PillButtonStyle}" Padding="7,1" FontSize="10.5" Click="ClearLog_Click" />
+                            <Button DockPanel.Dock="Right" Content="清空" HorizontalAlignment="Right" Style="{StaticResource PillButtonStyle}" Padding="7,1" FontSize="10.5" Click="ClearLog_Click" />
                         </DockPanel>
                         <TextBox x:Name="LogBox" Grid.Row="1" IsReadOnly="True" Background="Transparent" BorderThickness="0"
                                  Foreground="{DynamicResource TextSecondaryBrush}" FontFamily="Consolas" FontSize="11.5"

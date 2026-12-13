@@ -3,6 +3,8 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using ComfyEverywhere.Helpers;
 using ComfyEverywhere.Models;
@@ -66,6 +68,11 @@ public partial class MainWindow : Window
 
         WireEvents();
 
+        // Keep native WebView2 hosts stationary. Only animate lightweight WPF surfaces.
+        foreach (var view in new FrameworkElement[] { _onboardingView, _backendView, _settingsView,
+                     _autoBatchView, _pluginView, _galleryView, BubbleToast, CloseConfirmOverlay, OtaUpdateOverlay })
+            view.IsVisibleChanged += RevealSurface;
+
         ContentHost.Children.Add(_backendView);
         ContentHost.Children.Add(_workspaceView);
         ContentHost.Children.Add(_loraView);
@@ -79,6 +86,25 @@ public partial class MainWindow : Window
         Loaded += async (_, _) => await InitializeStartupAsync();
         Closing += MainWindow_Closing;
         Closed += (_, _) => _trayIcon.Dispose();
+    }
+
+    private static void RevealSurface(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is not true || !SystemParameters.ClientAreaAnimation || SystemParameters.HighContrast)
+            return;
+
+        var view = (FrameworkElement)sender;
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var duration = TimeSpan.FromMilliseconds(180);
+        view.BeginAnimation(OpacityProperty, new DoubleAnimation(0.45, 1, duration)
+            { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
+        if (view is UserControl)
+        {
+            var offset = new TranslateTransform();
+            view.RenderTransform = offset;
+            offset.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(7, 0, duration)
+                { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
+        }
     }
 
     private void WireEvents()
@@ -97,6 +123,7 @@ public partial class MainWindow : Window
         _workspaceView.OpenSettingsRequested += () => SelectTab(AppTab.Settings);
         _workspaceView.ConnectionStateChanged += connected =>
         {
+            RailConnDot.ToolTip = connected ? "ComfyUI 已连接" : "ComfyUI 未连接";
             RailConnDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, connected ? "SuccessBrush" : "DangerBrush");
         };
         _workspaceView.OpenUrlRequested += url =>
@@ -524,7 +551,7 @@ public partial class MainWindow : Window
             PerformanceMode.Balanced => "平衡",
             _ => "画质"
         };
-        RailPerfBtn.Style = (Style)FindResource(mode == PerformanceMode.Quality ? "RailNavButtonStyle" : "RailNavButtonActiveStyle");
+        RailPerfBtn.SetResourceReference(ForegroundProperty, mode == PerformanceMode.Quality ? "TextSecondaryBrush" : "AccentPrimaryBrush");
     }
 
     private async void CyclePerfMode_Click(object sender, RoutedEventArgs e)

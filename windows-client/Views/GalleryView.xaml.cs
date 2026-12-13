@@ -428,7 +428,7 @@ public partial class GalleryView : UserControl
                 VerticalAlignment = VerticalAlignment.Center
             }
         };
-        selBadge.SetResourceReference(Border.BackgroundProperty, "AccentPrimaryBrush");
+        selBadge.SetResourceReference(Border.BackgroundProperty, "ActionBrush");
         _cardWidgets[item.Id] = (card, selBadge);
 
         card.MouseEnter += (_, _) =>
