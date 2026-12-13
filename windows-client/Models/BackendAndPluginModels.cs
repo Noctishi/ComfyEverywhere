@@ -10,8 +10,9 @@ namespace ComfyEverywhere.Models;
 public enum BackendExitBehavior
 {
     Ask,
+    MinimizeToTray,
     StopOnExit,
-    KeepRunning
+    KeepRunning // Legacy alias, auto-migrated to MinimizeToTray
 }
 
 public enum GitMirrorMode
@@ -58,6 +59,8 @@ public class BackendLaunchConfig
     {
         ExtraModelPaths ??= new List<string>();
         EnvVars ??= new List<HeaderPair>();
+        if (ExitBehavior == BackendExitBehavior.KeepRunning)
+            ExitBehavior = BackendExitBehavior.MinimizeToTray;
         if (Port <= 0 || Port > 65535) Port = 8188;
 
         // Auto-discover default local ComfyUI installation if unconfigured

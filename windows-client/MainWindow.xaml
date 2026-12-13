@@ -153,6 +153,36 @@
                 HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,12,0"
                 Click="ToggleFullscreenBtn_Click" />
 
+        <!-- Close Window Confirmation Modal (Always Ask mode) -->
+        <Border x:Name="CloseConfirmOverlay" Visibility="Collapsed" Background="#B8070A12">
+            <Border Width="450" Background="{DynamicResource BgSurfaceBrush}"
+                    BorderBrush="{DynamicResource AccentPrimaryBrush}" BorderThickness="1.2"
+                    CornerRadius="16" Padding="22,20" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel>
+                    <TextBlock Text="关闭 ComfyEverywhere" FontSize="17" FontWeight="Bold"
+                               Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,6" />
+                    <TextBlock x:Name="CloseConfirmDescText"
+                               Text="请选择点击关闭按钮时的行为（在系统托盘右键退出将直接停止本地 ComfyUI 后端）："
+                               FontSize="12.5" TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,14" />
+
+                    <CheckBox x:Name="CloseRememberCheck" Content="记住本次选择，下次不再询问"
+                              Style="{StaticResource ToggleSwitchStyle}" FontSize="12.5" Margin="0,0,0,18" />
+
+                    <DockPanel>
+                        <Button Content="取消" Style="{StaticResource SecondaryButtonStyle}" Padding="13,8"
+                                Click="CloseModalCancel_Click" />
+                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">
+                            <Button Content="⏹ 停止后端并退出" Style="{StaticResource DangerButtonStyle}" Padding="13,8"
+                                    Margin="0,0,8,0" Click="CloseModalStopExit_Click" />
+                            <Button Content="🗕 退出至托盘" Style="{StaticResource PrimaryButtonStyle}" Padding="15,8"
+                                    Click="CloseModalToTray_Click" />
+                        </StackPanel>
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+        </Border>
+
         <!-- OTA Update Modal Overlay -->
         <Border x:Name="OtaUpdateOverlay" Visibility="Collapsed" Background="#B8070A12">
             <Border Width="540" MaxHeight="620" Background="{DynamicResource BgSurfaceBrush}"

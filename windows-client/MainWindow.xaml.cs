@@ -21,6 +21,7 @@ public partial class MainWindow : Window
     private readonly LocalBackendService _localBackend = new();
     private readonly PluginManagerService _pluginManager = new();
     private readonly UpdateService _updateService = new();
+    private readonly TrayIconService _trayIcon = new();
     private UpdateCheckResult? _pendingOtaUpdate;
     private System.Threading.CancellationTokenSource? _otaDownloadCts;
     private bool _isOtaDownloading;
@@ -77,6 +78,7 @@ public partial class MainWindow : Window
         SourceInitialized += (_, _) => ThemeManager.ApplyTheme(_config.Data.Settings.ThemeMode, this);
         Loaded += async (_, _) => await InitializeStartupAsync();
         Closing += MainWindow_Closing;
+        Closed += (_, _) => _trayIcon.Dispose();
     }
 
     private void WireEvents()
@@ -205,6 +207,17 @@ public partial class MainWindow : Window
             _ = _galleryView.BindProfileAsync(_config.ActiveProfile, forceReload: true);
         };
         _settingsView.OpenOtaUpgradeRequested += ShowOtaUpdateDialog;
+
+        _trayIcon.ShowWindowRequested += () => Dispatcher.BeginInvoke(RestoreFromTray);
+        _trayIcon.RestartBackendRequested += () => Dispatcher.BeginInvoke(async () =>
+        {
+            await _localBackend.RestartAsync(_config.Data.Settings.BackendConfig);
+        });
+        _trayIcon.ExitAndStopBackendRequested += () => Dispatcher.BeginInvoke(async () =>
+        {
+            // Exiting from system tray ALWAYS stops the local ComfyUI backend directly
+            await StopBackendAndExitAsync();
+        });
     }
 
     private async Task InitializeStartupAsync()
@@ -370,40 +383,101 @@ public partial class MainWindow : Window
             RailBackendDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "AccentCyanBrush");
         else
             RailBackendDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "TextMutedBrush");
+
+        _trayIcon.UpdateBackendStatus(_localBackend.IsManagedRunning, _localBackend.IsExternalRunning, _localBackend.IsStarting);
+    }
+
+    private void MinimizeToTray()
+    {
+        _trayIcon.UpdateBackendStatus(_localBackend.IsManagedRunning, _localBackend.IsExternalRunning, _localBackend.IsStarting);
+        _trayIcon.ShowInTray(_localBackend.IsManagedRunning || _localBackend.IsStarting);
+        Hide();
+        ShowInTaskbar = false;
+    }
+
+    private void RestoreFromTray()
+    {
+        ShowInTaskbar = true;
+        Show();
+        if (WindowState == WindowState.Minimized)
+            WindowState = WindowState.Normal;
+        Activate();
+        Focus();
+        _trayIcon.HideFromTray();
+    }
+
+    private async Task StopBackendAndExitAsync()
+    {
+        if (_allowCloseNow) return;
+        _allowCloseNow = true;
+        CloseConfirmOverlay.Visibility = Visibility.Collapsed;
+        _trayIcon.Dispose();
+        if (_localBackend.IsManagedRunning || _localBackend.IsStarting)
+        {
+            await _localBackend.StopAsync();
+        }
+        Close();
+        Application.Current.Shutdown();
     }
 
     private async void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
-        if (_allowCloseNow || (!_localBackend.IsManagedRunning && !_localBackend.IsStarting))
+        if (_allowCloseNow)
             return;
 
         var beh = _config.Data.Settings.BackendConfig.ExitBehavior;
         if (beh == BackendExitBehavior.KeepRunning)
-            return;
+            beh = BackendExitBehavior.MinimizeToTray;
 
-        if (beh == BackendExitBehavior.Ask)
+        if (beh == BackendExitBehavior.MinimizeToTray)
         {
-            var choice = MessageBox.Show(
-                "本地 ComfyUI 后端正在运行。\n\n• 点击【是】：停止 ComfyUI 后端并退出\n• 点击【否】：保持 ComfyUI 在后台运行并退出\n• 点击【取消】：继续使用",
-                "退出 ComfyEverywhere",
-                MessageBoxButton.YesNoCancel,
-                MessageBoxImage.Question);
-
-            if (choice == MessageBoxResult.Cancel)
-            {
-                e.Cancel = true;
-                return;
-            }
-            if (choice == MessageBoxResult.No)
-            {
-                return;
-            }
+            e.Cancel = true;
+            MinimizeToTray();
+            return;
         }
 
+        if (beh == BackendExitBehavior.StopOnExit)
+        {
+            e.Cancel = true;
+            await StopBackendAndExitAsync();
+            return;
+        }
+
+        // BackendExitBehavior.Ask -> Always ask via sleek in-app modal
         e.Cancel = true;
-        _allowCloseNow = true;
-        await _localBackend.StopAsync();
-        Close();
+        CloseRememberCheck.IsChecked = false;
+        CloseConfirmDescText.Text = (_localBackend.IsManagedRunning || _localBackend.IsStarting)
+            ? "本地 ComfyUI 后端正在运行，请选择关闭窗口时的处理方式（在系统托盘右键退出将直接停止后端）："
+            : "请选择关闭窗口时的处理方式（在系统托盘右键退出将直接停止后端）：";
+        CloseConfirmOverlay.Visibility = Visibility.Visible;
+    }
+
+    private void CloseModalCancel_Click(object sender, RoutedEventArgs e)
+    {
+        CloseConfirmOverlay.Visibility = Visibility.Collapsed;
+    }
+
+    private void CloseModalToTray_Click(object sender, RoutedEventArgs e)
+    {
+        if (CloseRememberCheck.IsChecked == true)
+        {
+            _config.Data.Settings.BackendConfig.ExitBehavior = BackendExitBehavior.MinimizeToTray;
+            _config.Save();
+            _backendView.LoadFromConfig();
+        }
+        CloseConfirmOverlay.Visibility = Visibility.Collapsed;
+        MinimizeToTray();
+    }
+
+    private async void CloseModalStopExit_Click(object sender, RoutedEventArgs e)
+    {
+        if (CloseRememberCheck.IsChecked == true)
+        {
+            _config.Data.Settings.BackendConfig.ExitBehavior = BackendExitBehavior.StopOnExit;
+            _config.Save();
+            _backendView.LoadFromConfig();
+        }
+        await StopBackendAndExitAsync();
     }
 
     private async Task BindAllToActiveProfileAsync(bool forceReload)

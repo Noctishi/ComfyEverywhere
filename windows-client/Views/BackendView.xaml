@@ -490,15 +490,15 @@
                                 <ColumnDefinition Width="220" />
                             </Grid.ColumnDefinitions>
                             <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="退出 ComfyEverywhere 时" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" />
-                                <TextBlock Text="决定关闭桌面端窗口时如何处理由本应用启动的 ComfyUI 后端" FontSize="11.5"
+                                <TextBlock Text="关闭窗口时" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <TextBlock Text="决定点击窗口关闭按钮时的行为（在系统托盘右键退出将直接停止后端）" FontSize="11.5"
                                            Foreground="{DynamicResource TextMutedBrush}" Margin="0,2,0,0" />
                             </StackPanel>
                             <ComboBox x:Name="ExitBehaviorCombo" Grid.Column="1" Style="{StaticResource ModernComboBoxStyle}"
                                       SelectionChanged="ExitBehaviorCombo_SelectionChanged">
-                                <ComboBoxItem Content="询问如何处理" Tag="Ask" />
-                                <ComboBoxItem Content="自动停止后端" Tag="StopOnExit" />
-                                <ComboBoxItem Content="保持后台运行" Tag="KeepRunning" />
+                                <ComboBoxItem Content="总是询问" Tag="Ask" />
+                                <ComboBoxItem Content="退出至托盘" Tag="MinimizeToTray" />
+                                <ComboBoxItem Content="停止后端并退出" Tag="StopOnExit" />
                             </ComboBox>
                         </Grid>
 
