@@ -19,6 +19,8 @@ public partial class SettingsView : UserControl
 
     private string? _editingProfileId;
     private bool _suppressEvents;
+    private string _activeL1 = "Workspace";
+    private string _activeL2 = "Performance";
 
     public event Action? OpenAppLibraryRequested;
     public event Action? ToggleAppModeRequested;
@@ -38,6 +40,7 @@ public partial class SettingsView : UserControl
         _comfyApi = comfyApi;
         _remoteGallery = remoteGallery;
         LoadFromConfig();
+        SelectCategory("Workspace", "Performance");
     }
 
     public void LoadFromConfig()
@@ -56,11 +59,23 @@ public partial class SettingsView : UserControl
             LoadBrowserModeOptions(s.BrowserMode, s.CustomBrowserPath);
 
             var active = _config.ActiveProfile;
-            ActiveServerBadge.Text = active != null ? $"当前：{active.Name} ({active.BaseUrl})" : "未选择服务器";
+            ActiveServerBadge.Text = active != null ? $"{active.Name} · {active.BaseUrl}" : "未选择服务器";
 
-            RefreshProfilesList();
-            if (active != null) PopulateServerEditor(active);
-            else ResetEditorForNew();
+            if (_editingProfileId != null)
+            {
+                var found = _config.Data.Profiles.FirstOrDefault(p => p.Id == _editingProfileId);
+                if (found != null) PopulateServerEditor(found);
+                else if (active != null) PopulateServerEditor(active);
+                else ResetEditorForNew();
+            }
+            else if (active != null)
+            {
+                PopulateServerEditor(active);
+            }
+            else
+            {
+                ResetEditorForNew();
+            }
 
             var g = s.GalleryConfig;
             EnableHistoryCheck.IsChecked = g.EnableComfyHistory;
@@ -90,83 +105,335 @@ public partial class SettingsView : UserControl
             WebDavUserBox.Text = g.WebDavUsername;
             WebDavPassBox.Password = g.WebDavPassword;
             WebDavSslCheck.IsChecked = g.WebDavTrustSelfSignedSsl;
+
+            RenderLevel1Directory();
+            RenderLevel2Directory();
         }
         finally { _suppressEvents = false; }
     }
 
     public void ScrollToGalleryConfig()
     {
-        GalleryConfigCard.BringIntoView();
-    }
-
-    private void RefreshProfilesList()
-    {
-        var activeId = _config.ActiveProfile?.Id;
-        var panel = new StackPanel();
-        foreach (var prof in _config.Data.Profiles)
+        var activeSrc = _config.Data.Settings.GalleryConfig.ResolvedActiveSource() ?? GallerySourceType.LocalFolder;
+        var l2 = activeSrc switch
         {
-            bool isActive = prof.Id == activeId;
-            var card = new Border
-            {
-                CornerRadius = new CornerRadius(10),
-                BorderThickness = new Thickness(1),
-                Padding = new Thickness(12, 9, 12, 9),
-                Margin = new Thickness(0, 0, 0, 8)
-            };
-            card.SetResourceReference(Border.BackgroundProperty, isActive ? "AccentSoftBrush" : "BgElevatedBrush");
-            card.SetResourceReference(Border.BorderBrushProperty, isActive ? "AccentPrimaryBrush" : "BorderSubtleBrush");
-
-            var dock = new DockPanel();
-            var btns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            DockPanel.SetDock(btns, Dock.Right);
-
-            if (!isActive)
-            {
-                var useBtn = new Button { Content = "切换使用", Style = (Style)FindResource("PrimaryButtonStyle"), Padding = new Thickness(10, 5, 10, 5), FontSize = 12, Margin = new Thickness(0, 0, 6, 0) };
-                var target = prof;
-                useBtn.Click += (_, _) =>
-                {
-                    _config.SetActiveProfile(target.Id);
-                    LoadFromConfig();
-                    ActiveProfileChanged?.Invoke(target);
-                    ShowBubbleRequested?.Invoke($"已切换到 {target.Name}");
-                };
-                btns.Children.Add(useBtn);
-            }
-            var editBtn = new Button { Content = "编辑", Style = (Style)FindResource("SecondaryButtonStyle"), Padding = new Thickness(10, 5, 10, 5), FontSize = 12 };
-            var editTarget = prof;
-            editBtn.Click += (_, _) => PopulateServerEditor(editTarget);
-            btns.Children.Add(editBtn);
-            dock.Children.Add(btns);
-
-            var info = new StackPanel();
-            var title = new TextBlock
-            {
-                Text = isActive ? $"● {prof.Name}（当前）" : prof.Name,
-                FontWeight = FontWeights.SemiBold,
-                FontSize = 13
-            };
-            title.SetResourceReference(TextBlock.ForegroundProperty, isActive ? "AccentPrimaryBrush" : "TextPrimaryBrush");
-            info.Children.Add(title);
-
-            var subParts = new List<string> { prof.BaseUrl };
-            if (!string.IsNullOrWhiteSpace(prof.GpuName)) subParts.Add(prof.GpuName);
-            if (prof.LastLatencyMs.HasValue) subParts.Add($"{prof.LastLatencyMs} ms");
-            var sub = new TextBlock { Text = string.Join(" · ", subParts), FontSize = 11.5, Margin = new Thickness(0, 2, 0, 0) };
-            sub.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
-            info.Children.Add(sub);
-
-            dock.Children.Add(info);
-            card.Child = dock;
-            panel.Children.Add(card);
-        }
-        ProfilesList.ItemsSource = new[] { panel };
+            GallerySourceType.ComfyHistory => "GalleryHistory",
+            GallerySourceType.LocalFolder => "GalleryLocal",
+            GallerySourceType.Smb => "GallerySmb",
+            GallerySourceType.Ftp => "GalleryFtp",
+            GallerySourceType.WebDav => "GalleryWebDav",
+            _ => "GalleryLocal"
+        };
+        SelectCategory("Gallery", l2);
     }
+
+    // ==================== Multi-Level Miller Column Navigation ====================
+
+    private void SelectCategory(string l1Key, string? l2Key = null)
+    {
+        _activeL1 = l1Key;
+        if (!string.IsNullOrEmpty(l2Key))
+        {
+            _activeL2 = l2Key;
+        }
+        else
+        {
+            _activeL2 = l1Key switch
+            {
+                "Workspace" => "Performance",
+                "Appearance" => "Theme",
+                "Servers" => _config.ActiveProfile != null ? $"Server:{_config.ActiveProfile.Id}" : "Server:NEW",
+                "Gallery" => "GalleryLocal",
+                "Developer" => "DevDocs",
+                _ => "Performance"
+            };
+        }
+
+        RenderLevel1Directory();
+        RenderLevel2Directory();
+        ActivateDetailPane(_activeL2);
+    }
+
+    private void RenderLevel1Directory()
+    {
+        Level1ListHost.Children.Clear();
+        var s = _config.Data.Settings;
+        var enabledGalleryCount = s.GalleryConfig.EnabledSources().Count;
+
+        var items = new (string Key, string Icon, string Title, string Sub, string Badge)[]
+        {
+            ("Workspace", "▦", "工作台与性能", "快捷控制 · 加速引擎", s.PerformanceMode.DisplayLabel()),
+            ("Appearance", "🎨", "外观与交互", "主题 · 联动 · 浏览器", s.ThemeMode == ThemeMode.Light ? "亮色" : "暗色"),
+            ("Servers", "🌐", "服务器连接", "ComfyUI 多端配置", $"{_config.Data.Profiles.Count} 台"),
+            ("Gallery", "▣", "画廊数据源", "本地 · SMB · FTP · DAV", $"{enabledGalleryCount} 开启"),
+            ("Developer", "🧩", "开发与关于", "插件文档 · Agent Skill", "v1.2.1")
+        };
+
+        foreach (var it in items)
+        {
+            bool active = _activeL1 == it.Key;
+            var btn = BuildDirectoryButton(it.Icon, it.Title, it.Sub, it.Badge, active);
+            var targetKey = it.Key;
+            btn.Click += (_, _) => SelectCategory(targetKey);
+            Level1ListHost.Children.Add(btn);
+        }
+    }
+
+    private void RenderLevel2Directory()
+    {
+        Level2ListHost.Children.Clear();
+        Level2AddServerBtn.Visibility = _activeL1 == "Servers" ? Visibility.Visible : Visibility.Collapsed;
+
+        var s = _config.Data.Settings;
+        var g = s.GalleryConfig;
+
+        switch (_activeL1)
+        {
+            case "Workspace":
+                Level2HeaderTitle.Text = "二级目录 · 工作台与性能";
+                AddL2Item("Performance", "⚡", "节点图性能加速引擎", "百节点防卡顿与帧率调优", s.PerformanceMode.DisplayLabel());
+                AddL2Item("WorkspaceControls", "▦", "工作台快捷控制", "应用库、视图切换与全屏", "");
+                break;
+
+            case "Appearance":
+                Level2HeaderTitle.Text = "二级目录 · 外观与交互";
+                AddL2Item("Theme", "🌗", "软件主题颜色", "暗色与亮色双套主题", s.ThemeMode == ThemeMode.Light ? "亮色" : "暗色");
+                AddL2Item("Interaction", "⇄", "工作台与 LoRA 联动", "应用模式自动跳转偏好", "");
+                AddL2Item("Browser", "🌐", "外部链接打开方式", "内置浏览器或系统浏览器", s.BrowserMode.ToString());
+                break;
+
+            case "Servers":
+                Level2HeaderTitle.Text = "二级目录 · 服务器列表";
+                var activeId = _config.ActiveProfile?.Id;
+                foreach (var prof in _config.Data.Profiles)
+                {
+                    bool isCur = prof.Id == activeId;
+                    var key = $"Server:{prof.Id}";
+                    var badge = isCur ? "当前" : (prof.LastLatencyMs.HasValue ? $"{prof.LastLatencyMs}ms" : "");
+                    var profCopy = prof;
+                    AddL2Item(key, isCur ? "●" : "○", prof.Name, prof.BaseUrl, badge, () =>
+                    {
+                        PopulateServerEditor(profCopy);
+                        _activeL2 = key;
+                        RenderLevel2Directory();
+                        ActivateDetailPane(key);
+                    });
+                }
+                if (_activeL2 == "Server:NEW")
+                {
+                    AddL2Item("Server:NEW", "+", "新增服务器配置", "填写 URL 与认证信息", "草稿");
+                }
+                break;
+
+            case "Gallery":
+                Level2HeaderTitle.Text = "二级目录 · 画廊数据源";
+                AddL2Item("GalleryHistory", "🕒", "ComfyUI 历史画廊", "直读服务器 /history", g.EnableComfyHistory ? "已开启" : "关闭");
+                AddL2Item("GalleryLocal", "📁", "本地文件夹画廊", "电脑本地图片库管理", g.EnableLocalFolder ? "已开启" : "关闭");
+                AddL2Item("GallerySmb", "🖧", "SMB 网络共享", "局域网 / FRP 共享目录", g.EnableSmb ? "已开启" : "关闭");
+                AddL2Item("GalleryFtp", "📡", "FTP 远程目录", "支持 UTF-8 与 PASV", g.EnableFtp ? "已开启" : "关闭");
+                AddL2Item("GalleryWebDav", "☁", "WebDAV 网盘 / NAS", "Alist / 群晖 / PikPak", g.EnableWebDav ? "已开启" : "关闭");
+                break;
+
+            case "Developer":
+                Level2HeaderTitle.Text = "二级目录 · 开发与关于";
+                AddL2Item("DevDocs", "📘", "插件开发文档与 Skill", "社区扩展指南与版本主页", "v1.2.1");
+                break;
+        }
+    }
+
+    private void AddL2Item(string key, string icon, string title, string sub, string badge, Action? customClick = null)
+    {
+        bool active = _activeL2 == key;
+        var btn = BuildDirectoryButton(icon, title, sub, badge, active);
+        btn.Click += (_, _) =>
+        {
+            if (customClick != null)
+            {
+                customClick();
+            }
+            else
+            {
+                _activeL2 = key;
+                RenderLevel2Directory();
+                ActivateDetailPane(key);
+            }
+        };
+        Level2ListHost.Children.Add(btn);
+    }
+
+    private Button BuildDirectoryButton(string icon, string title, string sub, string badge, bool isActive)
+    {
+        var btn = new Button
+        {
+            Style = (Style)FindResource(isActive ? "DirNavItemActiveStyle" : "DirNavItemStyle")
+        };
+
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
+
+        var iconTb = new TextBlock
+        {
+            Text = icon,
+            FontSize = 14.5,
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Left
+        };
+        iconTb.SetResourceReference(TextBlock.ForegroundProperty, isActive ? "AccentPrimaryBrush" : "TextSecondaryBrush");
+        Grid.SetColumn(iconTb, 0);
+
+        var textStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+        var titleTb = new TextBlock
+        {
+            Text = title,
+            FontSize = 13,
+            FontWeight = isActive ? FontWeights.SemiBold : FontWeights.Medium,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        };
+        titleTb.SetResourceReference(TextBlock.ForegroundProperty, isActive ? "AccentPrimaryBrush" : "TextPrimaryBrush");
+        textStack.Children.Add(titleTb);
+
+        if (!string.IsNullOrEmpty(sub))
+        {
+            var subTb = new TextBlock
+            {
+                Text = sub,
+                FontSize = 11,
+                Margin = new Thickness(0, 2, 0, 0),
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+            subTb.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+            textStack.Children.Add(subTb);
+        }
+        Grid.SetColumn(textStack, 1);
+
+        if (!string.IsNullOrEmpty(badge))
+        {
+            var pill = new Border
+            {
+                CornerRadius = new CornerRadius(7),
+                Padding = new Thickness(7, 2, 7, 2),
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 4, 0)
+            };
+            pill.SetResourceReference(Border.BackgroundProperty, isActive ? "BgSurfaceBrush" : "BgElevatedBrush");
+            var pillTxt = new TextBlock { Text = badge, FontSize = 10.5, FontWeight = FontWeights.SemiBold };
+            pillTxt.SetResourceReference(TextBlock.ForegroundProperty,
+                badge is "已开启" or "当前" ? "SuccessBrush" : (isActive ? "AccentPrimaryBrush" : "TextSecondaryBrush"));
+            pill.Child = pillTxt;
+            Grid.SetColumn(pill, 2);
+            grid.Children.Add(pill);
+        }
+
+        var arrow = new TextBlock
+        {
+            Text = "›",
+            FontSize = 15,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        arrow.SetResourceReference(TextBlock.ForegroundProperty, isActive ? "AccentPrimaryBrush" : "TextMutedBrush");
+        Grid.SetColumn(arrow, 3);
+
+        grid.Children.Add(iconTb);
+        grid.Children.Add(textStack);
+        grid.Children.Add(arrow);
+        btn.Content = grid;
+        return btn;
+    }
+
+    private void ActivateDetailPane(string l2Key)
+    {
+        PaneWorkspaceControls.Visibility = Visibility.Collapsed;
+        PanePerformance.Visibility = Visibility.Collapsed;
+        PaneTheme.Visibility = Visibility.Collapsed;
+        PaneInteraction.Visibility = Visibility.Collapsed;
+        PaneBrowser.Visibility = Visibility.Collapsed;
+        PaneServerEditor.Visibility = Visibility.Collapsed;
+        PaneGalleryHistory.Visibility = Visibility.Collapsed;
+        PaneGalleryLocal.Visibility = Visibility.Collapsed;
+        PaneGallerySmb.Visibility = Visibility.Collapsed;
+        PaneGalleryFtp.Visibility = Visibility.Collapsed;
+        PaneGalleryWebDav.Visibility = Visibility.Collapsed;
+        PaneDeveloperDocs.Visibility = Visibility.Collapsed;
+
+        if (l2Key.StartsWith("Server:", StringComparison.Ordinal))
+        {
+            PaneServerEditor.Visibility = Visibility.Visible;
+            var id = l2Key["Server:".Length..];
+            var prof = _config.Data.Profiles.FirstOrDefault(p => p.Id == id);
+            if (prof != null) PopulateServerEditor(prof);
+            else ResetEditorForNew();
+            SetDetailHeader("服务器连接", prof?.Name ?? "新增服务器", "配置服务器 URL、认证方式与自定义请求头，支持一键测试延迟与 LoRA Manager 连通性。");
+            return;
+        }
+
+        switch (l2Key)
+        {
+            case "WorkspaceControls":
+                PaneWorkspaceControls.Visibility = Visibility.Visible;
+                SetDetailHeader("工作台与性能", "工作台快捷控制", "快速访问 ComfyUI 应用库、切换应用/节点模式、刷新工作台或进入全屏沉浸视图。");
+                break;
+            case "Performance":
+                PanePerformance.Visibility = Visibility.Visible;
+                SetDetailHeader("工作台与性能", "节点图性能加速引擎", "针对 100~300+ 节点超复杂工作流优化 Canvas 渲染分辨率、连线样式与拖拽帧率。");
+                break;
+            case "Theme":
+                PaneTheme.Visibility = Visibility.Visible;
+                SetDetailHeader("外观与交互", "软件主题颜色", "即时切换全局暗色 / 亮色主题，所有页面与弹窗统一适配。");
+                break;
+            case "Interaction":
+                PaneInteraction.Visibility = Visibility.Visible;
+                SetDetailHeader("外观与交互", "工作台与 LoRA 联动", "自定义应用模式自动切页、发送 LoRA 后自动切换等流畅交互细节。");
+                break;
+            case "Browser":
+                PaneBrowser.Visibility = Visibility.Visible;
+                SetDetailHeader("外观与交互", "外部链接打开方式", "设置点击工作台或 LoRA 管理器中的 CivitAI / GitHub 链接时调用的浏览器。");
+                break;
+            case "GalleryHistory":
+                PaneGalleryHistory.Visibility = Visibility.Visible;
+                SetDetailHeader("画廊数据源", "ComfyUI 历史画廊", "直读 ComfyUI 服务器历史记录，零本地磁盘缓存查看成图及生成参数。");
+                break;
+            case "GalleryLocal":
+                PaneGalleryLocal.Visibility = Visibility.Visible;
+                SetDetailHeader("画廊数据源", "本地文件夹画廊", "连接本机图片目录，支持画廊内新建文件夹、重命名、批量移动与删除。");
+                break;
+            case "GallerySmb":
+                PaneGallerySmb.Visibility = Visibility.Visible;
+                SetDetailHeader("画廊数据源", "SMB 网络共享", "通过 SMB2/SMB3 协议连接局域网共享或 FRP 穿透目录，支持读写文件管理。");
+                break;
+            case "GalleryFtp":
+                PaneGalleryFtp.Visibility = Visibility.Visible;
+                SetDetailHeader("画廊数据源", "FTP 远程目录", "支持 UTF-8 中文目录与 PASV 被动模式，远程流式浏览并管理文件。");
+                break;
+            case "GalleryWebDav":
+                PaneGalleryWebDav.Visibility = Visibility.Visible;
+                SetDetailHeader("画廊数据源", "WebDAV 网盘 / NAS", "兼容 Alist、群晖 NAS、Nextcloud 与 PikPak，支持 TLS 1.2 自动回退与文件管理。");
+                break;
+            default:
+                PaneDeveloperDocs.Visibility = Visibility.Visible;
+                SetDetailHeader("开发与关于", "插件开发文档与 Agent Skill", "查看 ComfyEverywhere 版本信息、社区插件开发指南与 AI Agent Skill。");
+                break;
+        }
+    }
+
+    private void SetDetailHeader(string l1Title, string l2Title, string desc)
+    {
+        BreadcrumbText.Text = $"{l1Title}  ›  {l2Title}";
+        DetailTitleText.Text = l2Title;
+        DetailDescText.Text = desc;
+    }
+
+    // ==================== Server Profile Editor ====================
 
     private void PopulateServerEditor(ServerProfile p)
     {
         _editingProfileId = p.Id;
-        ServerEditorHeader.Text = $"编辑服务器：{p.Name}";
+        bool isActive = p.Id == _config.ActiveProfile?.Id;
+        ServerEditorHeader.Text = isActive ? $"● {p.Name}（当前使用）" : $"编辑服务器：{p.Name}";
+        SrvSetActiveBtn.Visibility = isActive ? Visibility.Collapsed : Visibility.Visible;
         SrvNameBox.Text = p.Name;
         SrvUrlBox.Text = p.BaseUrl;
         SrvSslCheck.IsChecked = p.TrustSelfSignedSsl;
@@ -189,6 +456,7 @@ public partial class SettingsView : UserControl
     {
         _editingProfileId = null;
         ServerEditorHeader.Text = "新增 ComfyUI 服务器";
+        SrvSetActiveBtn.Visibility = Visibility.Collapsed;
         SrvNameBox.Text = "新 ComfyUI 服务器";
         SrvUrlBox.Text = "http://127.0.0.1:8188";
         SrvSslCheck.IsChecked = false;
@@ -267,6 +535,7 @@ public partial class SettingsView : UserControl
             _config.Data.Settings.BrowserMode = mode;
             _config.Save();
             CustomBrowserRow.Visibility = mode == ExternalBrowserMode.Custom ? Visibility.Visible : Visibility.Collapsed;
+            RenderLevel2Directory();
             ShowBubbleRequested?.Invoke($"网页打开方式已切换为：{mode.DisplayLabel()}");
         }
     }
@@ -314,6 +583,15 @@ public partial class SettingsView : UserControl
             Window.GetWindow(this),
             active?.TrustSelfSignedSsl == true);
         ShowBubbleRequested?.Invoke(res.Message);
+    }
+
+    private void OpenLinkTag_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is string url && !string.IsNullOrWhiteSpace(url))
+        {
+            var res = BrowserLauncherService.OpenUrl(url, _config.Data.Settings, Window.GetWindow(this), false);
+            if (!res.Ok) ShowBubbleRequested?.Invoke(res.Message);
+        }
     }
 
     private void SyncGalleryBodiesVisibility()
@@ -390,7 +668,8 @@ public partial class SettingsView : UserControl
         return draft;
     }
 
-    // --- Event Handlers ---
+    // ==================== Event Handlers ====================
+
     private void OpenAppLibrary_Click(object sender, RoutedEventArgs e) => OpenAppLibraryRequested?.Invoke();
     private void ToggleAppMode_Click(object sender, RoutedEventArgs e) => ToggleAppModeRequested?.Invoke();
     private void ReloadWorkspace_Click(object sender, RoutedEventArgs e) => ReloadWorkspaceRequested?.Invoke();
@@ -404,6 +683,8 @@ public partial class SettingsView : UserControl
             _config.Save();
             UpdateThemePills(mode);
             ThemeChanged?.Invoke(mode);
+            RenderLevel1Directory();
+            RenderLevel2Directory();
         }
     }
 
@@ -426,6 +707,8 @@ public partial class SettingsView : UserControl
             _config.Save();
             UpdatePerfModePills(mode);
             PerformanceSettingsChanged?.Invoke();
+            RenderLevel1Directory();
+            RenderLevel2Directory();
             ShowBubbleRequested?.Invoke($"已切换节点图性能模式：{mode.DisplayLabel()}");
         }
     }
@@ -440,7 +723,24 @@ public partial class SettingsView : UserControl
         PerformanceSettingsChanged?.Invoke();
     }
 
-    private void NewServer_Click(object sender, RoutedEventArgs e) => ResetEditorForNew();
+    private void NewServer_Click(object sender, RoutedEventArgs e)
+    {
+        ResetEditorForNew();
+        _activeL2 = "Server:NEW";
+        RenderLevel2Directory();
+        ActivateDetailPane(_activeL2);
+    }
+
+    private void SwitchToEditingServer_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrEmpty(_editingProfileId)) return;
+        var target = _config.Data.Profiles.FirstOrDefault(p => p.Id == _editingProfileId);
+        if (target == null) return;
+        _config.SetActiveProfile(target.Id);
+        LoadFromConfig();
+        ActiveProfileChanged?.Invoke(target);
+        ShowBubbleRequested?.Invoke($"已切换到 {target.Name}");
+    }
 
     private void SrvAuthCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -486,6 +786,8 @@ public partial class SettingsView : UserControl
             return;
         }
         _config.UpsertProfile(draft, makeActive: true);
+        _editingProfileId = draft.Id;
+        _activeL2 = $"Server:{draft.Id}";
         LoadFromConfig();
         ActiveProfileChanged?.Invoke(draft);
         ShowBubbleRequested?.Invoke($"已保存并连接到 {draft.Name}");
@@ -495,6 +797,8 @@ public partial class SettingsView : UserControl
     {
         if (string.IsNullOrEmpty(_editingProfileId) || _config.Data.Profiles.Count <= 1) return;
         _config.DeleteProfile(_editingProfileId);
+        _editingProfileId = _config.ActiveProfile?.Id;
+        _activeL2 = _editingProfileId != null ? $"Server:{_editingProfileId}" : "Server:NEW";
         LoadFromConfig();
         if (_config.ActiveProfile != null) ActiveProfileChanged?.Invoke(_config.ActiveProfile);
         ShowBubbleRequested?.Invoke("已删除该服务器配置");
@@ -569,6 +873,8 @@ public partial class SettingsView : UserControl
         SyncGalleryBodiesVisibility();
         _config.Data.Settings.GalleryConfig = BuildGalleryDraft();
         _config.Save();
+        RenderLevel1Directory();
+        RenderLevel2Directory();
         GalleryConfigSaved?.Invoke();
     }
 
@@ -601,6 +907,8 @@ public partial class SettingsView : UserControl
     {
         _config.Data.Settings.GalleryConfig = BuildGalleryDraft();
         _config.Save();
+        RenderLevel1Directory();
+        RenderLevel2Directory();
         GalleryConfigSaved?.Invoke();
         ShowBubbleRequested?.Invoke("已保存画廊数据源配置");
     }

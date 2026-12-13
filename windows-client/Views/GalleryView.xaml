@@ -6,6 +6,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
@@ -34,30 +35,58 @@
             </DockPanel>
         </Border>
 
-        <!-- Directory Navigation Bar (Local / SMB / FTP) -->
+        <!-- Directory Navigation & File Management Bar (Local / SMB / FTP / WebDAV) -->
         <Border x:Name="RemoteNavBar" Grid.Row="1" Visibility="Collapsed" Background="{DynamicResource BgSurfaceBrush}"
                 BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="16,8">
             <DockPanel>
-                <Button x:Name="UpFolderBtn" Content="↑ 上级目录" Style="{StaticResource SecondaryButtonStyle}"
-                        Padding="10,4" FontSize="12" Margin="0,0,10,0" DockPanel.Dock="Left" Click="UpFolder_Click" />
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                    <Button x:Name="UpFolderBtn" Content="↑ 上级目录" Style="{StaticResource SecondaryButtonStyle}"
+                            Padding="10,4" FontSize="12" Margin="0,0,8,0" Click="UpFolder_Click" />
+                    <Button x:Name="CreateFolderBtn" Content="+ 新建文件夹" Style="{StaticResource SecondaryButtonStyle}"
+                            Padding="10,4" FontSize="12" Margin="0,0,8,0" Click="CreateFolder_Click" ToolTip="在当前目录下新建子文件夹" />
+                    <Button x:Name="MultiSelectToggleBtn" Content="☑ 多选管理" Style="{StaticResource PillButtonStyle}"
+                            Padding="10,4" FontSize="12" Margin="0,0,12,0" Click="ToggleMultiSelect_Click" ToolTip="开启多选模式，批量移动或删除图片" />
+                </StackPanel>
+
                 <StackPanel x:Name="LocalFolderControls" Orientation="Horizontal" DockPanel.Dock="Right" Visibility="Collapsed" Margin="10,0,0,0">
                     <ComboBox x:Name="LocalFoldersCombo" Width="210" Style="{StaticResource ModernComboBoxStyle}"
                               Margin="0,0,6,0" SelectionChanged="LocalFoldersCombo_SelectionChanged" ToolTip="切换已添加的本地画廊目录" />
-                    <Button Content="+ 添加文件夹" Style="{StaticResource PrimaryButtonStyle}"
+                    <Button Content="+ 添加画廊库" Style="{StaticResource PrimaryButtonStyle}"
                             Padding="11,4" FontSize="12" Margin="0,0,6,0" Click="PickLocalFolder_Click" />
                     <Button x:Name="RemoveLocalFolderBtn" Content="移除" Style="{StaticResource SecondaryButtonStyle}"
-                            Padding="9,4" FontSize="12" Click="RemoveLocalFolder_Click" ToolTip="从列表中移除当前本地画廊" />
+                            Padding="9,4" FontSize="12" Click="RemoveLocalFolder_Click" ToolTip="从画廊库列表中移除当前根目录（不删除磁盘文件）" />
                 </StackPanel>
+
                 <TextBlock x:Name="CurrentPathText" Text="/" VerticalAlignment="Center" FontSize="12.5" FontWeight="SemiBold"
                            Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
             </DockPanel>
         </Border>
 
+        <!-- Multi-Select Batch Action Strip -->
+        <Border x:Name="MultiSelectBar" Grid.Row="2" Visibility="Collapsed" Background="{DynamicResource AccentSoftBrush}"
+                BorderBrush="{DynamicResource AccentPrimaryBrush}" BorderThickness="0,0,0,1" Padding="16,7">
+            <DockPanel>
+                <TextBlock x:Name="SelectionCountText" Text="已选择 0 张图片" FontSize="12.5" FontWeight="SemiBold"
+                           Foreground="{DynamicResource AccentPrimaryBrush}" VerticalAlignment="Center" />
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">
+                    <Button Content="全选当前页" Style="{StaticResource SecondaryButtonStyle}" Padding="10,4" FontSize="12"
+                            Margin="0,0,6,0" Click="SelectAllImages_Click" />
+                    <Button x:Name="BatchMoveBtn" Content="↪ 移动选中..." Style="{StaticResource PrimaryButtonStyle}" Padding="11,4" FontSize="12"
+                            Margin="0,0,6,0" Click="BatchMove_Click" />
+                    <Button x:Name="BatchDeleteBtn" Content="🗑 删除选中" Style="{StaticResource DangerButtonStyle}" Padding="11,4" FontSize="12"
+                            Margin="0,0,6,0" Click="BatchDelete_Click" />
+                    <Button Content="完成" Style="{StaticResource SecondaryButtonStyle}" Padding="10,4" FontSize="12"
+                            Click="ToggleMultiSelect_Click" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
         <!-- Main Scrollable Grid -->
-        <Grid Grid.Row="2">
-            <ScrollViewer x:Name="GalleryScroll" VerticalScrollBarVisibility="Auto" Padding="16,16,16,24">
+        <Grid Grid.Row="3">
+            <ScrollViewer x:Name="GalleryScroll" VerticalScrollBarVisibility="Auto" Padding="16,16,16,24"
+                          SizeChanged="GalleryScroll_SizeChanged">
                 <StackPanel>
-                    <!-- Subfolder Chips -->
+                    <!-- Subfolder Chips (Right-click for Rename / Move / Delete) -->
                     <WrapPanel x:Name="FoldersWrapPanel" Margin="0,0,0,12" Visibility="Collapsed" />
                     <!-- Images Grid -->
                     <WrapPanel x:Name="ImagesWrapPanel" Orientation="Horizontal" />
@@ -82,47 +111,67 @@
                 </StackPanel>
             </Border>
 
-            <!-- Full-Screen Lightbox Viewer Overlay -->
-            <Border x:Name="LightboxOverlay" Visibility="Collapsed" Background="#EB070A12">
+            <!-- Full-Screen Monitor-Adaptive Lightbox Viewer Overlay -->
+            <Border x:Name="LightboxOverlay" Visibility="Collapsed" Background="#F0070A12">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
-                        <ColumnDefinition x:Name="MetaColumn" Width="320" />
+                        <ColumnDefinition x:Name="MetaColumn" Width="310" />
                     </Grid.ColumnDefinitions>
 
-                    <!-- Image Canvas -->
-                    <Grid Grid.Column="0" Background="Transparent" MouseWheel="LightboxImage_MouseWheel">
-                        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-                            <Image x:Name="LightboxImage" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="44,54">
-                                <Image.LayoutTransform>
+                    <!-- Finite-Constrained Viewport: ALWAYS fits monitor resolution & DPI cleanly! -->
+                    <Grid x:Name="LightboxViewport" Grid.Column="0" ClipToBounds="True" Background="Transparent"
+                          MouseWheel="LightboxImage_MouseWheel"
+                          MouseLeftButtonDown="LightboxViewport_MouseDown"
+                          MouseMove="LightboxViewport_MouseMove"
+                          MouseLeftButtonUp="LightboxViewport_MouseUp">
+                        <Image x:Name="LightboxImage" Stretch="Uniform"
+                               RenderOptions.BitmapScalingMode="HighQuality"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                               Margin="64,68,64,28" RenderTransformOrigin="0.5,0.5">
+                            <Image.RenderTransform>
+                                <TransformGroup>
                                     <ScaleTransform x:Name="LightboxScale" ScaleX="1" ScaleY="1" />
-                                </Image.LayoutTransform>
-                            </Image>
-                        </ScrollViewer>
+                                    <TranslateTransform x:Name="LightboxPan" X="0" Y="0" />
+                                </TransformGroup>
+                            </Image.RenderTransform>
+                        </Image>
 
                         <TextBlock x:Name="LightboxLoadingText" Text="正在从远程流式加载原图..." Foreground="#CBD5E1"
                                    FontSize="13.5" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
 
                         <!-- Top Floating Toolbar -->
-                        <Border VerticalAlignment="Top" Margin="16" HorizontalAlignment="Stretch" Background="#B00F1422"
-                                CornerRadius="12" Padding="14,8">
+                        <Border VerticalAlignment="Top" Margin="16,12,16,0" HorizontalAlignment="Stretch" Background="#CC101626"
+                                BorderBrush="#334155" BorderThickness="1" CornerRadius="12" Padding="14,8">
                             <DockPanel>
-                                <TextBlock x:Name="LightboxFilename" Foreground="White" FontWeight="SemiBold" FontSize="13"
-                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock x:Name="LightboxFilename" Foreground="White" FontWeight="SemiBold" FontSize="13"
+                                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="360" />
+                                    <Border Background="#25314D" CornerRadius="7" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock x:Name="LightboxResolutionBadge" Text="适应屏幕 · 100%" FontSize="11" Foreground="#CBD5E1" />
+                                    </Border>
+                                </StackPanel>
+
                                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">
-                                    <Button x:Name="RevealExplorerBtn" Content="在文件夹中显示" Visibility="Collapsed"
-                                            Style="{StaticResource SecondaryButtonStyle}" Padding="10,5" FontSize="12" Margin="0,0,8,0" Click="RevealExplorer_Click" />
-                                    <Button Content="重置缩放" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5" FontSize="12" Margin="0,0,8,0" Click="ResetZoom_Click" />
-                                    <Button Content="另存为..." Style="{StaticResource SecondaryButtonStyle}" Padding="10,5" FontSize="12" Margin="0,0,8,0" Click="SaveAs_Click" />
-                                    <Button Content="✕ 关闭 (Esc)" Style="{StaticResource PrimaryButtonStyle}" Padding="12,5" FontSize="12" Click="CloseLightbox_Click" />
+                                    <Button x:Name="LightboxRenameBtn" Content="✎ 重命名" Visibility="Collapsed"
+                                            Style="{StaticResource SecondaryButtonStyle}" Padding="9,5" FontSize="11.5" Margin="0,0,6,0" Click="LightboxRename_Click" />
+                                    <Button x:Name="LightboxMoveBtn" Content="↪ 移动" Visibility="Collapsed"
+                                            Style="{StaticResource SecondaryButtonStyle}" Padding="9,5" FontSize="11.5" Margin="0,0,6,0" Click="LightboxMove_Click" />
+                                    <Button x:Name="LightboxDeleteBtn" Content="🗑 删除" Visibility="Collapsed"
+                                            Style="{StaticResource DangerButtonStyle}" Padding="9,5" FontSize="11.5" Margin="0,0,6,0" Click="LightboxDelete_Click" />
+                                    <Button x:Name="RevealExplorerBtn" Content="定位目录" Visibility="Collapsed"
+                                            Style="{StaticResource SecondaryButtonStyle}" Padding="9,5" FontSize="11.5" Margin="0,0,6,0" Click="RevealExplorer_Click" />
+                                    <Button Content="适应屏幕" Style="{StaticResource SecondaryButtonStyle}" Padding="9,5" FontSize="11.5" Margin="0,0,6,0" Click="ResetZoom_Click" />
+                                    <Button Content="另存为..." Style="{StaticResource SecondaryButtonStyle}" Padding="9,5" FontSize="11.5" Margin="0,0,6,0" Click="SaveAs_Click" />
+                                    <Button Content="✕ 关闭 (Esc)" Style="{StaticResource PrimaryButtonStyle}" Padding="11,5" FontSize="11.5" Click="CloseLightbox_Click" />
                                 </StackPanel>
                             </DockPanel>
                         </Border>
 
                         <!-- Prev / Next Navigation -->
-                        <Button Content="‹" Width="44" Height="64" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="14,0,0,0"
+                        <Button Content="‹" Width="44" Height="64" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0,0,0"
                                 FontSize="28" Foreground="White" Background="#900F1422" BorderThickness="0" Cursor="Hand" Click="PrevImage_Click" />
-                        <Button Content="›" Width="44" Height="64" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,14,0"
+                        <Button Content="›" Width="44" Height="64" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0"
                                 FontSize="28" Foreground="White" Background="#900F1422" BorderThickness="0" Cursor="Hand" Click="NextImage_Click" />
                     </Grid>
 
@@ -135,6 +184,9 @@
 
                                 <TextBlock Text="文件名" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" />
                                 <TextBlock x:Name="MetaFilename" FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,2,0,10" />
+
+                                <TextBlock Text="分辨率 / 体积" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" />
+                                <TextBlock x:Name="MetaDims" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,10" />
 
                                 <TextBlock Text="来源 / 路径" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" />
                                 <TextBlock x:Name="MetaSource" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,12" />
@@ -161,6 +213,71 @@
                         </ScrollViewer>
                     </Border>
                 </Grid>
+            </Border>
+
+            <!-- Inline Name Input Modal (Create Folder / Rename) -->
+            <Border x:Name="NameModalOverlay" Visibility="Collapsed" Background="#A8070A12">
+                <Border Width="430" Background="{DynamicResource BgSurfaceBrush}" BorderBrush="{DynamicResource AccentPrimaryBrush}"
+                        BorderThickness="1.2" CornerRadius="14" Padding="20,18" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <StackPanel>
+                        <TextBlock x:Name="NameModalTitle" Text="新建文件夹" FontSize="15.5" FontWeight="Bold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,6" />
+                        <TextBlock x:Name="NameModalHint" Text="请输入名称：" FontSize="12"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,10" />
+                        <TextBox x:Name="NameModalInput" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,0,16"
+                                 PreviewKeyDown="NameModalInput_PreviewKeyDown" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Content="取消" Style="{StaticResource SecondaryButtonStyle}" Padding="14,7" Margin="0,0,8,0" Click="NameModalCancel_Click" />
+                            <Button Content="确定" Style="{StaticResource PrimaryButtonStyle}" Padding="16,7" Click="NameModalConfirm_Click" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </Border>
+
+            <!-- Inline Move Target Folder Picker Modal -->
+            <Border x:Name="MoveModalOverlay" Visibility="Collapsed" Background="#A8070A12">
+                <Border Width="480" MaxHeight="520" Background="{DynamicResource BgSurfaceBrush}" BorderBrush="{DynamicResource AccentPrimaryBrush}"
+                        BorderThickness="1.2" CornerRadius="14" Padding="20,18" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <StackPanel Grid.Row="0" Margin="0,0,0,10">
+                            <TextBlock x:Name="MoveModalTitle" Text="移动到文件夹" FontSize="15.5" FontWeight="Bold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <TextBlock Text="选择当前数据源下的目标目录（或直接输入相对路径）" FontSize="12"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" />
+                        </StackPanel>
+
+                        <Grid Grid.Row="1" Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="MoveTargetPathBox" Style="{StaticResource ModernTextBoxStyle}"
+                                     ToolTip="留空表示移动到根目录；例如 角色/动漫" />
+                            <Button x:Name="MoveBrowseLocalBtn" Grid.Column="1" Content="📂 浏览本地..." Visibility="Collapsed"
+                                    Style="{StaticResource SecondaryButtonStyle}" Margin="8,0,0,0" Padding="11,6" FontSize="12"
+                                    Click="MoveBrowseLocal_Click" />
+                        </Grid>
+
+                        <Border Grid.Row="2" Background="{DynamicResource BgDeepBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                BorderThickness="1" CornerRadius="10" Padding="8" Margin="0,0,0,14" MaxHeight="240">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <StackPanel x:Name="MoveQuickFoldersHost" />
+                            </ScrollViewer>
+                        </Border>
+
+                        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Content="取消" Style="{StaticResource SecondaryButtonStyle}" Padding="14,7" Margin="0,0,8,0" Click="MoveModalCancel_Click" />
+                            <Button Content="确认移动" Style="{StaticResource PrimaryButtonStyle}" Padding="16,7" Click="MoveModalConfirm_Click" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
             </Border>
         </Grid>
     </Grid>

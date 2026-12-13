@@ -728,4 +728,501 @@ public class RemoteGalleryService
             throw new InvalidOperationException($"无法读取远程文件：{remotePath}");
         return bytes;
     }
+
+    // ==================== File & Folder Management (Create / Rename / Move / Delete) ====================
+
+    private static string ValidateSafeName(string rawName)
+    {
+        var name = (rawName ?? "").Trim();
+        if (string.IsNullOrEmpty(name) || name == "." || name == "..")
+            throw new ArgumentException("名称不能为空且不能为 . 或 ..");
+        if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.Contains('/') || name.Contains('\\'))
+            throw new ArgumentException("名称不能包含斜杠或系统非法字符");
+        return name;
+    }
+
+    private static string ResolveLocalDir(GallerySourceConfig config, string subPath)
+    {
+        var baseDir = (config.LocalFolderPath ?? "").Trim();
+        if (string.IsNullOrEmpty(baseDir) || !Directory.Exists(baseDir))
+            throw new DirectoryNotFoundException("本地画廊根目录不存在");
+        var fullBase = Path.GetFullPath(baseDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var cleanSub = (subPath ?? "").Trim().Replace('\\', '/').Trim('/');
+        var target = string.IsNullOrEmpty(cleanSub)
+            ? fullBase
+            : Path.GetFullPath(Path.Combine(fullBase, cleanSub.Replace('/', Path.DirectorySeparatorChar)));
+        if (!target.StartsWith(fullBase, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("不允许越界访问画廊根目录之外的路径");
+        return target;
+    }
+
+    private static string ResolveWebDavBaseUrl(GallerySourceConfig config)
+    {
+        var rawUrl = (config.WebDavUrl ?? "").Trim().TrimEnd('/');
+        if (string.IsNullOrEmpty(rawUrl)) throw new ArgumentException("WebDAV 地址未配置");
+        return rawUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+               rawUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+            ? rawUrl
+            : "http://" + rawUrl;
+    }
+
+    private static Uri BuildWebDavTargetUri(GallerySourceConfig config, string subPath, string? leafName, bool isFolder)
+    {
+        var baseUrl = ResolveWebDavBaseUrl(config);
+        var baseSub = (config.WebDavPath ?? "").Trim().Replace('\\', '/').Trim('/');
+        var extraSub = (subPath ?? "").Trim().Replace('\\', '/').Trim('/');
+        var parts = new List<string>();
+        if (!string.IsNullOrEmpty(baseSub)) parts.Add(baseSub);
+        if (!string.IsNullOrEmpty(extraSub)) parts.Add(extraSub);
+        if (!string.IsNullOrEmpty(leafName)) parts.Add(leafName.Trim('/'));
+        var combined = string.Join("/", parts);
+        var url = string.IsNullOrEmpty(combined) ? $"{baseUrl}/" : $"{baseUrl}/{EncodeWebDavPath(combined)}";
+        if (isFolder && !url.EndsWith('/')) url += "/";
+        return new Uri(url);
+    }
+
+    private static string BuildFtpFullPath(GallerySourceConfig config, string subPath, string? leafName = null)
+    {
+        var baseDir = (config.FtpPath ?? "/").Trim().TrimEnd('/');
+        var parts = new List<string>();
+        if (!string.IsNullOrEmpty(baseDir) && baseDir != "/") parts.Add(baseDir.Trim('/'));
+        var cleanSub = (subPath ?? "").Trim().Replace('\\', '/').Trim('/');
+        if (!string.IsNullOrEmpty(cleanSub)) parts.Add(cleanSub);
+        if (!string.IsNullOrEmpty(leafName)) parts.Add(leafName.Trim('/'));
+        return parts.Count == 0 ? "/" : "/" + string.Join("/", parts);
+    }
+
+    private static string BuildSmbSharePath(GallerySourceConfig config, string subPath, string? leafName = null)
+    {
+        var baseSub = (config.SmbPath ?? "").Trim().Replace('/', '\\').Trim('\\');
+        var extraSub = (subPath ?? "").Trim().Replace('/', '\\').Trim('\\');
+        var parts = new List<string>();
+        if (!string.IsNullOrEmpty(baseSub)) parts.Add(baseSub);
+        if (!string.IsNullOrEmpty(extraSub)) parts.Add(extraSub);
+        if (!string.IsNullOrEmpty(leafName)) parts.Add(leafName.Trim('\\', '/'));
+        return string.Join("\\", parts);
+    }
+
+    public async Task CreateDirectoryAsync(
+        GallerySourceConfig config,
+        GallerySourceType source,
+        string currentSubPath,
+        string newFolderName,
+        CancellationToken ct = default)
+    {
+        var name = ValidateSafeName(newFolderName);
+        switch (source)
+        {
+            case GallerySourceType.LocalFolder:
+            {
+                var parent = ResolveLocalDir(config, currentSubPath);
+                var target = Path.Combine(parent, name);
+                if (Directory.Exists(target)) throw new IOException($"文件夹「{name}」已存在");
+                Directory.CreateDirectory(target);
+                break;
+            }
+            case GallerySourceType.Smb:
+            {
+                var shareName = (config.SmbShare ?? "").Trim().Trim('/', '\\');
+                var smbPath = BuildSmbSharePath(config, currentSubPath, name);
+                var client = await ConnectSmbClientAsync(config, ct);
+                await Task.Run(() =>
+                {
+                    ISMBFileStore? store = null;
+                    try
+                    {
+                        store = client.TreeConnect(shareName, out var ts);
+                        if (store == null || ts != NTStatus.STATUS_SUCCESS)
+                            throw new InvalidOperationException($"无法打开共享目录「{shareName}」({ts})");
+                        var st = store.CreateFile(
+                            out var handle, out _, smbPath,
+                            AccessMask.GENERIC_WRITE | AccessMask.SYNCHRONIZE,
+                            SMBLibrary.FileAttributes.Directory,
+                            ShareAccess.Read | ShareAccess.Write,
+                            CreateDisposition.FILE_CREATE,
+                            CreateOptions.FILE_DIRECTORY_FILE | CreateOptions.FILE_SYNCHRONOUS_IO_ALERT,
+                            null);
+                        if (st != NTStatus.STATUS_SUCCESS)
+                            throw new InvalidOperationException($"SMB 创建文件夹失败 ({st})");
+                        store.CloseFile(handle);
+                    }
+                    finally
+                    {
+                        try { store?.Disconnect(); } catch { }
+                        try { client.Logoff(); } catch { }
+                        try { client.Disconnect(); } catch { }
+                    }
+                }, ct);
+                break;
+            }
+            case GallerySourceType.Ftp:
+            {
+                var fullRemote = BuildFtpFullPath(config, currentSubPath, name);
+                await using var client = CreateFtpClient(config);
+                await client.Connect(ct);
+                var ok = await client.CreateDirectory(fullRemote, ct);
+                if (!ok) throw new InvalidOperationException($"FTP 创建文件夹失败：{fullRemote}");
+                break;
+            }
+            case GallerySourceType.WebDav:
+            {
+                var uri = BuildWebDavTargetUri(config, currentSubPath, name, isFolder: true);
+                using var resp = await SendWebDavWithRedirectsAsync(
+                    config,
+                    (u, _) => new HttpRequestMessage(new HttpMethod("MKCOL"), u),
+                    uri,
+                    ct);
+                if (!resp.IsSuccessStatusCode)
+                    throw new InvalidOperationException($"WebDAV 创建文件夹失败 (HTTP {(int)resp.StatusCode})");
+                break;
+            }
+            default:
+                throw new NotSupportedException("当前画廊数据源不支持新建文件夹");
+        }
+    }
+
+    public async Task RenameItemAsync(
+        GallerySourceConfig config,
+        GallerySourceType source,
+        string itemPath,
+        bool isFolder,
+        string currentSubPath,
+        string newName,
+        CancellationToken ct = default)
+    {
+        var safeNewName = ValidateSafeName(newName);
+        switch (source)
+        {
+            case GallerySourceType.LocalFolder:
+            {
+                var fullSource = isFolder
+                    ? ResolveLocalDir(config, itemPath)
+                    : Path.GetFullPath(itemPath);
+                var parentDir = Path.GetDirectoryName(fullSource) ?? throw new InvalidOperationException("无法确定上级目录");
+                var destPath = Path.Combine(parentDir, safeNewName);
+                if (string.Equals(fullSource, destPath, StringComparison.OrdinalIgnoreCase)) return;
+                if (isFolder)
+                {
+                    if (Directory.Exists(destPath)) throw new IOException($"目标文件夹「{safeNewName}」已存在");
+                    Directory.Move(fullSource, destPath);
+                }
+                else
+                {
+                    if (File.Exists(destPath)) throw new IOException($"目标文件「{safeNewName}」已存在");
+                    File.Move(fullSource, destPath);
+                }
+                break;
+            }
+            case GallerySourceType.Smb:
+            {
+                var srcSharePath = isFolder
+                    ? BuildSmbSharePath(config, itemPath)
+                    : (itemPath ?? "").Replace('/', '\\').TrimStart('\\');
+                var dstSharePath = BuildSmbSharePath(config, currentSubPath, safeNewName);
+                await SmbRenameOrMoveAsync(config, srcSharePath, dstSharePath, isFolder, ct);
+                break;
+            }
+            case GallerySourceType.Ftp:
+            {
+                var srcRemote = isFolder ? BuildFtpFullPath(config, itemPath) : itemPath;
+                var dstRemote = BuildFtpFullPath(config, currentSubPath, safeNewName);
+                await using var client = CreateFtpClient(config);
+                await client.Connect(ct);
+                await client.Rename(srcRemote, dstRemote, ct);
+                break;
+            }
+            case GallerySourceType.WebDav:
+            {
+                var srcUri = isFolder
+                    ? BuildWebDavTargetUri(config, itemPath, null, isFolder: true)
+                    : new Uri(itemPath);
+                var dstUri = BuildWebDavTargetUri(config, currentSubPath, safeNewName, isFolder);
+                await WebDavMoveAsync(config, srcUri, dstUri, ct);
+                break;
+            }
+            default:
+                throw new NotSupportedException("当前画廊数据源不支持重命名");
+        }
+    }
+
+    public async Task MoveItemAsync(
+        GallerySourceConfig config,
+        GallerySourceType source,
+        string itemPath,
+        string leafName,
+        bool isFolder,
+        string targetSubPath,
+        string? absoluteLocalDestDir = null,
+        CancellationToken ct = default)
+    {
+        var safeLeaf = ValidateSafeName(leafName);
+        switch (source)
+        {
+            case GallerySourceType.LocalFolder:
+            {
+                var fullSource = isFolder
+                    ? ResolveLocalDir(config, itemPath)
+                    : Path.GetFullPath(itemPath);
+                var destDir = !string.IsNullOrWhiteSpace(absoluteLocalDestDir) && Directory.Exists(absoluteLocalDestDir)
+                    ? Path.GetFullPath(absoluteLocalDestDir)
+                    : ResolveLocalDir(config, targetSubPath);
+                var destPath = Path.Combine(destDir, safeLeaf);
+                if (string.Equals(fullSource, destPath, StringComparison.OrdinalIgnoreCase)) return;
+                if (isFolder)
+                {
+                    if (destDir.StartsWith(fullSource, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException("不能将文件夹移动到其自身子目录中");
+                    if (Directory.Exists(destPath)) throw new IOException($"目标目录已存在「{safeLeaf}」");
+                    Directory.Move(fullSource, destPath);
+                }
+                else
+                {
+                    if (File.Exists(destPath)) throw new IOException($"目标目录已存在同名文件「{safeLeaf}」");
+                    File.Move(fullSource, destPath);
+                }
+                break;
+            }
+            case GallerySourceType.Smb:
+            {
+                var srcSharePath = isFolder
+                    ? BuildSmbSharePath(config, itemPath)
+                    : (itemPath ?? "").Replace('/', '\\').TrimStart('\\');
+                var dstSharePath = BuildSmbSharePath(config, targetSubPath, safeLeaf);
+                await SmbRenameOrMoveAsync(config, srcSharePath, dstSharePath, isFolder, ct);
+                break;
+            }
+            case GallerySourceType.Ftp:
+            {
+                var srcRemote = isFolder ? BuildFtpFullPath(config, itemPath) : itemPath;
+                var dstRemote = BuildFtpFullPath(config, targetSubPath, safeLeaf);
+                await using var client = CreateFtpClient(config);
+                await client.Connect(ct);
+                await client.Rename(srcRemote, dstRemote, ct);
+                break;
+            }
+            case GallerySourceType.WebDav:
+            {
+                var srcUri = isFolder
+                    ? BuildWebDavTargetUri(config, itemPath, null, isFolder: true)
+                    : new Uri(itemPath);
+                var dstUri = BuildWebDavTargetUri(config, targetSubPath, safeLeaf, isFolder);
+                await WebDavMoveAsync(config, srcUri, dstUri, ct);
+                break;
+            }
+            default:
+                throw new NotSupportedException("当前画廊数据源不支持移动操作");
+        }
+    }
+
+    public async Task DeleteItemAsync(
+        GallerySourceConfig config,
+        GallerySourceType source,
+        string itemPath,
+        bool isFolder,
+        CancellationToken ct = default)
+    {
+        switch (source)
+        {
+            case GallerySourceType.LocalFolder:
+            {
+                var fullSource = isFolder
+                    ? ResolveLocalDir(config, itemPath)
+                    : Path.GetFullPath(itemPath);
+                if (isFolder)
+                {
+                    if (Directory.Exists(fullSource))
+                        Directory.Delete(fullSource, recursive: true);
+                }
+                else
+                {
+                    if (File.Exists(fullSource))
+                        File.Delete(fullSource);
+                }
+                break;
+            }
+            case GallerySourceType.Smb:
+            {
+                var shareName = (config.SmbShare ?? "").Trim().Trim('/', '\\');
+                var smbPath = isFolder
+                    ? BuildSmbSharePath(config, itemPath)
+                    : (itemPath ?? "").Replace('/', '\\').TrimStart('\\');
+                var client = await ConnectSmbClientAsync(config, ct);
+                await Task.Run(() =>
+                {
+                    ISMBFileStore? store = null;
+                    try
+                    {
+                        store = client.TreeConnect(shareName, out var ts);
+                        if (store == null || ts != NTStatus.STATUS_SUCCESS)
+                            throw new InvalidOperationException($"无法打开共享目录「{shareName}」({ts})");
+                        SmbDeleteRecursive(store, smbPath, isFolder);
+                    }
+                    finally
+                    {
+                        try { store?.Disconnect(); } catch { }
+                        try { client.Logoff(); } catch { }
+                        try { client.Disconnect(); } catch { }
+                    }
+                }, ct);
+                break;
+            }
+            case GallerySourceType.Ftp:
+            {
+                var fullRemote = isFolder ? BuildFtpFullPath(config, itemPath) : itemPath;
+                await using var client = CreateFtpClient(config);
+                await client.Connect(ct);
+                if (isFolder) await client.DeleteDirectory(fullRemote, ct);
+                else await client.DeleteFile(fullRemote, ct);
+                break;
+            }
+            case GallerySourceType.WebDav:
+            {
+                var srcUri = isFolder
+                    ? BuildWebDavTargetUri(config, itemPath, null, isFolder: true)
+                    : new Uri(itemPath);
+                using var resp = await SendWebDavWithRedirectsAsync(
+                    config,
+                    (u, _) => new HttpRequestMessage(HttpMethod.Delete, u),
+                    srcUri,
+                    ct);
+                if (!resp.IsSuccessStatusCode)
+                    throw new InvalidOperationException($"WebDAV 删除失败 (HTTP {(int)resp.StatusCode})");
+                break;
+            }
+            default:
+                throw new NotSupportedException("当前画廊数据源不支持删除操作");
+        }
+    }
+
+    private async Task SmbRenameOrMoveAsync(
+        GallerySourceConfig config,
+        string srcSharePath,
+        string dstSharePath,
+        bool isFolder,
+        CancellationToken ct)
+    {
+        var shareName = (config.SmbShare ?? "").Trim().Trim('/', '\\');
+        var client = await ConnectSmbClientAsync(config, ct);
+        await Task.Run(() =>
+        {
+            ISMBFileStore? store = null;
+            try
+            {
+                store = client.TreeConnect(shareName, out var ts);
+                if (store == null || ts != NTStatus.STATUS_SUCCESS)
+                    throw new InvalidOperationException($"无法打开共享目录「{shareName}」({ts})");
+                var opts = (isFolder ? CreateOptions.FILE_DIRECTORY_FILE : CreateOptions.FILE_NON_DIRECTORY_FILE)
+                           | CreateOptions.FILE_SYNCHRONOUS_IO_ALERT;
+                var st = store.CreateFile(
+                    out var handle, out _, srcSharePath,
+                    AccessMask.DELETE | AccessMask.SYNCHRONIZE,
+                    isFolder ? SMBLibrary.FileAttributes.Directory : SMBLibrary.FileAttributes.Normal,
+                    ShareAccess.Read | ShareAccess.Write | ShareAccess.Delete,
+                    CreateDisposition.FILE_OPEN,
+                    opts,
+                    null);
+                if (st != NTStatus.STATUS_SUCCESS)
+                    throw new InvalidOperationException($"SMB 打开目标失败 ({st})");
+                try
+                {
+                    var renameInfo = new FileRenameInformationType2
+                    {
+                        ReplaceIfExists = false,
+                        FileName = dstSharePath
+                    };
+                    var setSt = store.SetFileInformation(handle, renameInfo);
+                    if (setSt != NTStatus.STATUS_SUCCESS)
+                        throw new InvalidOperationException($"SMB 重命名/移动失败 ({setSt})");
+                }
+                finally
+                {
+                    store.CloseFile(handle);
+                }
+            }
+            finally
+            {
+                try { store?.Disconnect(); } catch { }
+                try { client.Logoff(); } catch { }
+                try { client.Disconnect(); } catch { }
+            }
+        }, ct);
+    }
+
+    private static void SmbDeleteRecursive(ISMBFileStore store, string smbPath, bool isFolder)
+    {
+        if (isFolder)
+        {
+            var qOpen = store.CreateFile(
+                out var dHandle, out _, smbPath,
+                AccessMask.GENERIC_READ | AccessMask.SYNCHRONIZE,
+                SMBLibrary.FileAttributes.Directory,
+                ShareAccess.Read | ShareAccess.Write | ShareAccess.Delete,
+                CreateDisposition.FILE_OPEN,
+                CreateOptions.FILE_DIRECTORY_FILE | CreateOptions.FILE_SYNCHRONOUS_IO_ALERT,
+                null);
+            if (qOpen == NTStatus.STATUS_SUCCESS)
+            {
+                var children = new List<(string Name, bool IsDir)>();
+                try
+                {
+                    var qSt = store.QueryDirectory(out var list, dHandle, "*", FileInformationClass.FileDirectoryInformation);
+                    if (qSt == NTStatus.STATUS_SUCCESS || qSt == NTStatus.STATUS_NO_MORE_FILES)
+                    {
+                        foreach (var info in list.OfType<FileDirectoryInformation>())
+                        {
+                            if (string.IsNullOrEmpty(info.FileName) || info.FileName == "." || info.FileName == "..") continue;
+                            children.Add((info.FileName, (info.FileAttributes & SMBLibrary.FileAttributes.Directory) != 0));
+                        }
+                    }
+                }
+                finally { store.CloseFile(dHandle); }
+
+                foreach (var child in children)
+                {
+                    var childPath = string.IsNullOrEmpty(smbPath) ? child.Name : $"{smbPath}\\{child.Name}";
+                    SmbDeleteRecursive(store, childPath, child.IsDir);
+                }
+            }
+        }
+
+        var opts = (isFolder ? CreateOptions.FILE_DIRECTORY_FILE : CreateOptions.FILE_NON_DIRECTORY_FILE)
+                   | CreateOptions.FILE_SYNCHRONOUS_IO_ALERT;
+        var st = store.CreateFile(
+            out var handle, out _, smbPath,
+            AccessMask.DELETE | AccessMask.SYNCHRONIZE,
+            isFolder ? SMBLibrary.FileAttributes.Directory : SMBLibrary.FileAttributes.Normal,
+            ShareAccess.Read | ShareAccess.Write | ShareAccess.Delete,
+            CreateDisposition.FILE_OPEN,
+            opts,
+            null);
+        if (st != NTStatus.STATUS_SUCCESS)
+            throw new InvalidOperationException($"SMB 删除打开失败 ({st})");
+        try
+        {
+            var delSt = store.SetFileInformation(handle, new FileDispositionInformation { DeletePending = true });
+            if (delSt != NTStatus.STATUS_SUCCESS)
+                throw new InvalidOperationException($"SMB 删除失败 ({delSt})");
+        }
+        finally
+        {
+            store.CloseFile(handle);
+        }
+    }
+
+    private async Task WebDavMoveAsync(GallerySourceConfig config, Uri srcUri, Uri dstUri, CancellationToken ct)
+    {
+        using var resp = await SendWebDavWithRedirectsAsync(
+            config,
+            (u, _) =>
+            {
+                var r = new HttpRequestMessage(new HttpMethod("MOVE"), u);
+                r.Headers.TryAddWithoutValidation("Destination", dstUri.AbsoluteUri);
+                r.Headers.TryAddWithoutValidation("Overwrite", "F");
+                return r;
+            },
+            srcUri,
+            ct);
+        if (!resp.IsSuccessStatusCode)
+            throw new InvalidOperationException($"WebDAV 移动/重命名失败 (HTTP {(int)resp.StatusCode})");
+    }
 }

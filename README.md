@@ -47,9 +47,23 @@
 - 完整兼容 ComfyUI 原生应用构建器（App Mode），修复应用视图中重命名节点重启失效问题，支持点击运行自动跳转输出页、任务完成/取消自动跳回编辑页。
 - 支持双端 **暗色 / 亮色** 主题切换。
 
-### 5. 零本地缓存多协议画廊
+### 5. 零本地缓存多协议画廊（支持完整文件管理）
 - 按需独立开关数据源：**ComfyUI 历史 / 本地文件夹（Windows）/ SMB (SMB2/SMB3) / FTP (含 PASV) / WebDAV（兼容 Alist / 群晖 / Nextcloud / PikPak）**。
+- **自适应显示器分辨率预览**：大图灯箱严格按屏幕可用视口等比缩放，支持滚轮无级缩放、放大拖拽平移与双击复原。
+- **完整画廊文件权限**：支持在画廊内 **新建文件夹、重命名文件/文件夹、单个或批量移动、删除**（支持多选批量管理与右键菜单）。
 - 严格零磁盘缓存，所有预览图均由内存流式解码。
+
+### 6. 多级目录式设置中心（Windows 端）
+- 采用自适应三栏分级目录视图（一级分类 → 二级子项 → 三级详情配置），自动填满宽屏余白、间距统一、层级清晰。
+
+---
+
+## 🧩 社区插件开发（文档 + AI Agent Skill）
+欢迎社区开发者为 ComfyEverywhere 与 ComfyUI 生态开发扩展插件！仓库内置完整的开发文档与 AI Agent Skill：
+- **开发指南**：[`docs/plugin-development/README.md`](docs/plugin-development/README.md)
+- **API 与通信协议参考**：[`docs/plugin-development/API_REFERENCE.md`](docs/plugin-development/API_REFERENCE.md)
+- **起步代码模板**：[`docs/plugin-development/PLUGIN_TEMPLATE.md`](docs/plugin-development/PLUGIN_TEMPLATE.md)
+- **AI Agent Skill**：[`skills/comfyeverywhere-plugin-dev/SKILL.md`](skills/comfyeverywhere-plugin-dev/SKILL.md)（可直接导入 Antigravity / Claude Code / Cursor / Codex 辅助开发）
 
 ---
 

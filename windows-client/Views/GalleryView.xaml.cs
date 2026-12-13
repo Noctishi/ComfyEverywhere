@@ -9,6 +9,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using ComfyEverywhere.Models;
 using ComfyEverywhere.Services;
 using Microsoft.Win32;
@@ -25,17 +26,35 @@ public partial class GalleryView : UserControl
     private ServerProfile? _profile;
     private GallerySourceType? _sourceType;
     private string _currentRemotePath = "";
+    private List<RemoteDirectoryEntry> _currentFolders = new();
     private List<GalleryItem> _items = new();
     private int _lightboxIndex = -1;
     private byte[]? _lightboxCurrentBytes;
+    private int _lightboxPixelW;
+    private int _lightboxPixelH;
     private CancellationTokenSource? _loadCts;
     private bool _loadedOnce;
     private bool _suppressLocalCombo;
+
+    // Multi-select & pan state
+    private bool _multiSelectMode;
+    private readonly HashSet<string> _selectedItemIds = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (Border Card, Border Badge)> _cardWidgets = new(StringComparer.OrdinalIgnoreCase);
+    private bool _isPanning;
+    private Point _panStart;
+    private double _panOriginX;
+    private double _panOriginY;
+
+    // Modal callback state
+    private Func<string, Task>? _nameModalConfirmAction;
+    private List<(string ItemPath, string LeafName, bool IsFolder)> _pendingMoveTargets = new();
+    private string? _absoluteLocalMoveDest;
 
     public event Action? OpenGallerySettingsRequested;
     public event Action<string>? ShowBubbleRequested;
 
     public bool IsLightboxOpen => LightboxOverlay.Visibility == Visibility.Visible;
+    private bool IsWritableSource => _sourceType != null && _sourceType != GallerySourceType.ComfyHistory;
 
     public GalleryView(
         ConfigStore config,
@@ -71,7 +90,6 @@ public partial class GalleryView : UserControl
         var active = (Style)FindResource("PillButtonActiveStyle");
         var normal = (Style)FindResource("PillButtonStyle");
 
-        // Only show sources that the user explicitly enabled
         SrcHistoryBtn.Visibility = gCfg.EnableComfyHistory ? Visibility.Visible : Visibility.Collapsed;
         SrcLocalBtn.Visibility = gCfg.EnableLocalFolder ? Visibility.Visible : Visibility.Collapsed;
         SrcSmbBtn.Visibility = gCfg.EnableSmb ? Visibility.Visible : Visibility.Collapsed;
@@ -84,10 +102,14 @@ public partial class GalleryView : UserControl
         SrcFtpBtn.Style = _sourceType == GallerySourceType.Ftp ? active : normal;
         SrcWebDavBtn.Style = _sourceType == GallerySourceType.WebDav ? active : normal;
 
-        RemoteNavBar.Visibility = (_sourceType != null && _sourceType != GallerySourceType.ComfyHistory)
-            ? Visibility.Visible
-            : Visibility.Collapsed;
+        RemoteNavBar.Visibility = IsWritableSource ? Visibility.Visible : Visibility.Collapsed;
         LocalFolderControls.Visibility = _sourceType == GallerySourceType.LocalFolder ? Visibility.Visible : Visibility.Collapsed;
+        if (!IsWritableSource && _multiSelectMode)
+        {
+            _multiSelectMode = false;
+            _selectedItemIds.Clear();
+            UpdateMultiSelectBarUi();
+        }
         SyncLocalFoldersCombo();
     }
 
@@ -115,6 +137,27 @@ public partial class GalleryView : UserControl
         finally { _suppressLocalCombo = false; }
     }
 
+    private double ComputeAdaptiveCardWidth()
+    {
+        var avail = GalleryScroll.ActualWidth - 48;
+        if (avail < 400) return 208;
+        int cols = Math.Max(3, (int)Math.Floor(avail / 224.0));
+        double w = Math.Floor((avail - (cols * 12)) / cols);
+        return Math.Clamp(w, 178, 250);
+    }
+
+    private void GalleryScroll_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (ImagesWrapPanel.Children.Count == 0) return;
+        double cardW = ComputeAdaptiveCardWidth();
+        foreach (var child in ImagesWrapPanel.Children.OfType<Border>())
+        {
+            child.Width = cardW;
+            if (child.Child is Grid g && g.RowDefinitions.Count > 0)
+                g.RowDefinitions[0].Height = new GridLength(cardW);
+        }
+    }
+
     public async Task RefreshAsync()
     {
         _loadCts?.Cancel();
@@ -124,7 +167,11 @@ public partial class GalleryView : UserControl
         FoldersWrapPanel.Children.Clear();
         FoldersWrapPanel.Visibility = Visibility.Collapsed;
         ImagesWrapPanel.Children.Clear();
+        _cardWidgets.Clear();
+        _selectedItemIds.Clear();
+        _currentFolders.Clear();
         _items.Clear();
+        UpdateMultiSelectBarUi();
         SummaryText.Text = "";
 
         var gCfg = _config.Data.Settings.GalleryConfig;
@@ -165,6 +212,7 @@ public partial class GalleryView : UserControl
             {
                 var listing = await _remoteGallery.ListLocalDirectoryAsync(gCfg, _currentRemotePath, ct);
                 _currentRemotePath = listing.CurrentPath;
+                _currentFolders = listing.Folders;
                 RenderRemoteFolders(listing);
                 _items = listing.Images;
             }
@@ -172,6 +220,7 @@ public partial class GalleryView : UserControl
             {
                 var listing = await _remoteGallery.ListSmbDirectoryAsync(gCfg, _currentRemotePath, ct);
                 _currentRemotePath = listing.CurrentPath;
+                _currentFolders = listing.Folders;
                 RenderRemoteFolders(listing);
                 _items = listing.Images;
             }
@@ -179,6 +228,7 @@ public partial class GalleryView : UserControl
             {
                 var listing = await _remoteGallery.ListFtpDirectoryAsync(gCfg, _currentRemotePath, ct);
                 _currentRemotePath = listing.CurrentPath;
+                _currentFolders = listing.Folders;
                 RenderRemoteFolders(listing);
                 _items = listing.Images;
             }
@@ -186,6 +236,7 @@ public partial class GalleryView : UserControl
             {
                 var listing = await _remoteGallery.ListWebDavDirectoryAsync(gCfg, _currentRemotePath, ct);
                 _currentRemotePath = listing.CurrentPath;
+                _currentFolders = listing.Folders;
                 RenderRemoteFolders(listing);
                 _items = listing.Images;
             }
@@ -193,9 +244,10 @@ public partial class GalleryView : UserControl
             if (ct.IsCancellationRequested) return;
 
             SummaryText.Text = $"共 {_items.Count} 张图片";
+            double cardW = ComputeAdaptiveCardWidth();
             for (int i = 0; i < _items.Count; i++)
             {
-                ImagesWrapPanel.Children.Add(BuildGalleryCard(_items[i], i, ct));
+                ImagesWrapPanel.Children.Add(BuildGalleryCard(_items[i], i, cardW, ct));
             }
 
             if (_items.Count == 0 && FoldersWrapPanel.Children.Count == 0)
@@ -249,40 +301,125 @@ public partial class GalleryView : UserControl
                     Content = $"📁 {dir.Name}",
                     Style = (Style)FindResource("SecondaryButtonStyle"),
                     Padding = new Thickness(12, 7, 12, 7),
-                    Margin = new Thickness(0, 0, 8, 8)
+                    Margin = new Thickness(0, 0, 8, 8),
+                    ToolTip = "左键打开 · 右键重命名 / 移动 / 删除"
                 };
-                var targetPath = dir.FullPath;
+                var dirCopy = dir;
                 btn.Click += async (_, _) =>
                 {
-                    _currentRemotePath = targetPath;
+                    _currentRemotePath = dirCopy.FullPath;
                     await RefreshAsync();
                 };
+
+                // Context Menu for folder management
+                var cm = new ContextMenu();
+                var openMi = new MenuItem { Header = "📂 打开文件夹" };
+                openMi.Click += async (_, _) => { _currentRemotePath = dirCopy.FullPath; await RefreshAsync(); };
+                var renameMi = new MenuItem { Header = "✎ 重命名文件夹" };
+                renameMi.Click += (_, _) => OpenRenameModal(dirCopy.FullPath, dirCopy.Name, isFolder: true);
+                var moveMi = new MenuItem { Header = "↪ 移动到..." };
+                moveMi.Click += (_, _) => OpenMoveModal(new List<(string, string, bool)> { (dirCopy.FullPath, dirCopy.Name, true) });
+                var delMi = new MenuItem { Header = "🗑 删除文件夹" };
+                delMi.Click += async (_, _) => await ConfirmDeleteAsync(new List<(string, string, bool)> { (dirCopy.FullPath, dirCopy.Name, true) });
+                cm.Items.Add(openMi);
+                cm.Items.Add(new Separator());
+                cm.Items.Add(renameMi);
+                cm.Items.Add(moveMi);
+                cm.Items.Add(delMi);
+                btn.ContextMenu = cm;
+
                 FoldersWrapPanel.Children.Add(btn);
             }
         }
     }
 
-    private Border BuildGalleryCard(GalleryItem item, int index, CancellationToken ct)
+    private Border BuildGalleryCard(GalleryItem item, int index, double cardWidth, CancellationToken ct)
     {
         var card = new Border
         {
-            Width = 220,
+            Width = cardWidth,
             Margin = new Thickness(0, 0, 12, 12),
             CornerRadius = new CornerRadius(12),
-            BorderThickness = new Thickness(1),
+            BorderThickness = new Thickness(1.5),
             Cursor = Cursors.Hand
         };
         card.SetResourceReference(Border.BackgroundProperty, "BgSurfaceBrush");
         card.SetResourceReference(Border.BorderBrushProperty, "BorderSubtleBrush");
-        card.MouseEnter += (_, _) => card.SetResourceReference(Border.BorderBrushProperty, "AccentPrimaryBrush");
-        card.MouseLeave += (_, _) => card.SetResourceReference(Border.BorderBrushProperty, "BorderSubtleBrush");
-        card.MouseLeftButtonUp += async (_, _) => await OpenLightboxAsync(index);
+
+        var selBadge = new Border
+        {
+            Width = 24,
+            Height = 24,
+            CornerRadius = new CornerRadius(12),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, 8, 8, 0),
+            Visibility = Visibility.Collapsed,
+            Child = new TextBlock
+            {
+                Text = "✓",
+                Foreground = Brushes.White,
+                FontWeight = FontWeights.Bold,
+                FontSize = 13,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            }
+        };
+        selBadge.SetResourceReference(Border.BackgroundProperty, "AccentPrimaryBrush");
+        _cardWidgets[item.Id] = (card, selBadge);
+
+        card.MouseEnter += (_, _) =>
+        {
+            if (!_selectedItemIds.Contains(item.Id))
+                card.SetResourceReference(Border.BorderBrushProperty, "AccentPrimaryBrush");
+        };
+        card.MouseLeave += (_, _) =>
+        {
+            if (!_selectedItemIds.Contains(item.Id))
+                card.SetResourceReference(Border.BorderBrushProperty, "BorderSubtleBrush");
+        };
+        card.MouseLeftButtonUp += async (_, _) =>
+        {
+            if (_multiSelectMode)
+            {
+                ToggleCardSelection(item);
+            }
+            else
+            {
+                var curIdx = _items.FindIndex(x => x.Id == item.Id);
+                if (curIdx >= 0) await OpenLightboxAsync(curIdx);
+            }
+        };
+
+        // Right-click ContextMenu for image operations
+        if (IsWritableSource)
+        {
+            var cm = new ContextMenu();
+            var viewMi = new MenuItem { Header = "🔍 预览大图" };
+            viewMi.Click += async (_, _) =>
+            {
+                var curIdx = _items.FindIndex(x => x.Id == item.Id);
+                if (curIdx >= 0) await OpenLightboxAsync(curIdx);
+            };
+            var renameMi = new MenuItem { Header = "✎ 重命名" };
+            renameMi.Click += (_, _) => OpenRenameModal(item.RemotePath, item.Filename, isFolder: false);
+            var moveMi = new MenuItem { Header = "↪ 移动到..." };
+            moveMi.Click += (_, _) => OpenMoveModal(new List<(string, string, bool)> { (item.RemotePath, item.Filename, false) });
+            var delMi = new MenuItem { Header = "🗑 删除文件" };
+            delMi.Click += async (_, _) => await ConfirmDeleteAsync(new List<(string, string, bool)> { (item.RemotePath, item.Filename, false) });
+            cm.Items.Add(viewMi);
+            cm.Items.Add(new Separator());
+            cm.Items.Add(renameMi);
+            cm.Items.Add(moveMi);
+            cm.Items.Add(delMi);
+            card.ContextMenu = cm;
+        }
 
         var grid = new Grid();
-        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(220) });
+        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(cardWidth) });
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        var imgHost = new Border { CornerRadius = new CornerRadius(11, 11, 0, 0), ClipToBounds = true };
+        var imgHost = new Border { CornerRadius = new CornerRadius(10.5, 10.5, 0, 0), ClipToBounds = true };
         imgHost.SetResourceReference(Border.BackgroundProperty, "BgElevatedBrush");
 
         var imgGrid = new Grid();
@@ -298,7 +435,9 @@ public partial class GalleryView : UserControl
         imgGrid.Children.Add(loadingLbl);
 
         var img = new Image { Stretch = Stretch.UniformToFill };
+        RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.Fant);
         imgGrid.Children.Add(img);
+        imgGrid.Children.Add(selBadge);
         imgHost.Child = imgGrid;
 
         var prof = _profile;
@@ -330,7 +469,7 @@ public partial class GalleryView : UserControl
             FontSize = 12,
             FontWeight = FontWeights.SemiBold,
             TextTrimming = TextTrimming.CharacterEllipsis,
-            ToolTip = item.Filename
+            ToolTip = IsWritableSource ? $"{item.Filename}（右键可重命名/移动/删除）" : item.Filename
         };
         nameTb.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
         footer.Children.Add(nameTb);
@@ -356,28 +495,362 @@ public partial class GalleryView : UserControl
         return card;
     }
 
+    // ==================== Multi-Select ====================
+
+    private void ToggleMultiSelect_Click(object sender, RoutedEventArgs e)
+    {
+        _multiSelectMode = !_multiSelectMode;
+        if (!_multiSelectMode)
+        {
+            foreach (var id in _selectedItemIds.ToList())
+            {
+                if (_cardWidgets.TryGetValue(id, out var w))
+                {
+                    w.Badge.Visibility = Visibility.Collapsed;
+                    w.Card.SetResourceReference(Border.BorderBrushProperty, "BorderSubtleBrush");
+                }
+            }
+            _selectedItemIds.Clear();
+        }
+        UpdateMultiSelectBarUi();
+    }
+
+    private void ToggleCardSelection(GalleryItem item)
+    {
+        if (_selectedItemIds.Contains(item.Id))
+        {
+            _selectedItemIds.Remove(item.Id);
+            if (_cardWidgets.TryGetValue(item.Id, out var w))
+            {
+                w.Badge.Visibility = Visibility.Collapsed;
+                w.Card.SetResourceReference(Border.BorderBrushProperty, "BorderSubtleBrush");
+            }
+        }
+        else
+        {
+            _selectedItemIds.Add(item.Id);
+            if (_cardWidgets.TryGetValue(item.Id, out var w))
+            {
+                w.Badge.Visibility = Visibility.Visible;
+                w.Card.SetResourceReference(Border.BorderBrushProperty, "AccentPrimaryBrush");
+            }
+        }
+        UpdateMultiSelectBarUi();
+    }
+
+    private void SelectAllImages_Click(object sender, RoutedEventArgs e)
+    {
+        bool allSelected = _selectedItemIds.Count == _items.Count && _items.Count > 0;
+        _selectedItemIds.Clear();
+        foreach (var item in _items)
+        {
+            if (!allSelected) _selectedItemIds.Add(item.Id);
+            if (_cardWidgets.TryGetValue(item.Id, out var w))
+            {
+                w.Badge.Visibility = !allSelected ? Visibility.Visible : Visibility.Collapsed;
+                w.Card.SetResourceReference(Border.BorderBrushProperty, !allSelected ? "AccentPrimaryBrush" : "BorderSubtleBrush");
+            }
+        }
+        UpdateMultiSelectBarUi();
+    }
+
+    private void UpdateMultiSelectBarUi()
+    {
+        MultiSelectBar.Visibility = _multiSelectMode ? Visibility.Visible : Visibility.Collapsed;
+        MultiSelectToggleBtn.Style = (Style)FindResource(_multiSelectMode ? "PillButtonActiveStyle" : "PillButtonStyle");
+        SelectionCountText.Text = $"已选择 {_selectedItemIds.Count} 张图片";
+        BatchMoveBtn.IsEnabled = _selectedItemIds.Count > 0;
+        BatchDeleteBtn.IsEnabled = _selectedItemIds.Count > 0;
+    }
+
+    private void BatchMove_Click(object sender, RoutedEventArgs e)
+    {
+        var targets = _items
+            .Where(i => _selectedItemIds.Contains(i.Id))
+            .Select(i => (i.RemotePath, i.Filename, false))
+            .ToList();
+        if (targets.Count == 0) return;
+        OpenMoveModal(targets);
+    }
+
+    private async void BatchDelete_Click(object sender, RoutedEventArgs e)
+    {
+        var targets = _items
+            .Where(i => _selectedItemIds.Contains(i.Id))
+            .Select(i => (i.RemotePath, i.Filename, false))
+            .ToList();
+        if (targets.Count == 0) return;
+        await ConfirmDeleteAsync(targets);
+    }
+
+    // ==================== Create Folder / Rename / Move / Delete Modals ====================
+
+    private void CreateFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (!IsWritableSource || _sourceType == null) return;
+        NameModalTitle.Text = "新建文件夹";
+        NameModalHint.Text = $"将在当前目录下创建新文件夹：";
+        NameModalInput.Text = "";
+        _nameModalConfirmAction = async newName =>
+        {
+            await _remoteGallery.CreateDirectoryAsync(_config.Data.Settings.GalleryConfig, _sourceType.Value, _currentRemotePath, newName);
+            ShowBubbleRequested?.Invoke($"已新建文件夹：{newName}");
+            await RefreshAsync();
+        };
+        NameModalOverlay.Visibility = Visibility.Visible;
+        NameModalInput.Focus();
+    }
+
+    private void OpenRenameModal(string itemPath, string currentName, bool isFolder, bool fromLightbox = false)
+    {
+        if (!IsWritableSource || _sourceType == null) return;
+        NameModalTitle.Text = isFolder ? "重命名文件夹" : "重命名文件";
+        NameModalHint.Text = $"原名称：{currentName}";
+        NameModalInput.Text = currentName;
+        _nameModalConfirmAction = async newName =>
+        {
+            await _remoteGallery.RenameItemAsync(
+                _config.Data.Settings.GalleryConfig,
+                _sourceType.Value,
+                itemPath,
+                isFolder,
+                _currentRemotePath,
+                newName);
+            _imageLoader.ClearMemoryCache();
+            ShowBubbleRequested?.Invoke($"已重命名为：{newName}");
+            if (fromLightbox) CloseLightbox();
+            await RefreshAsync();
+        };
+        NameModalOverlay.Visibility = Visibility.Visible;
+        NameModalInput.Focus();
+        if (!isFolder)
+        {
+            var dotIdx = currentName.LastIndexOf('.');
+            if (dotIdx > 0) NameModalInput.Select(0, dotIdx);
+            else NameModalInput.SelectAll();
+        }
+        else NameModalInput.SelectAll();
+    }
+
+    private void NameModalCancel_Click(object sender, RoutedEventArgs e) => NameModalOverlay.Visibility = Visibility.Collapsed;
+
+    private async void NameModalInput_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) { e.Handled = true; await ExecuteNameModalConfirmAsync(); }
+        else if (e.Key == Key.Escape) { e.Handled = true; NameModalOverlay.Visibility = Visibility.Collapsed; }
+    }
+
+    private async void NameModalConfirm_Click(object sender, RoutedEventArgs e) => await ExecuteNameModalConfirmAsync();
+
+    private async Task ExecuteNameModalConfirmAsync()
+    {
+        var input = (NameModalInput.Text ?? "").Trim();
+        if (string.IsNullOrEmpty(input))
+        {
+            ShowBubbleRequested?.Invoke("名称不能为空");
+            return;
+        }
+        var action = _nameModalConfirmAction;
+        NameModalOverlay.Visibility = Visibility.Collapsed;
+        if (action == null) return;
+        try
+        {
+            await action(input);
+        }
+        catch (Exception ex)
+        {
+            ShowBubbleRequested?.Invoke($"操作失败：{ex.Message}");
+        }
+    }
+
+    private void OpenMoveModal(List<(string ItemPath, string LeafName, bool IsFolder)> targets, bool fromLightbox = false)
+    {
+        if (!IsWritableSource || _sourceType == null || targets.Count == 0) return;
+        _pendingMoveTargets = targets;
+        _absoluteLocalMoveDest = null;
+        MoveModalTitle.Text = targets.Count == 1 ? $"移动：{targets[0].LeafName}" : $"批量移动 {targets.Count} 个项目";
+        MoveTargetPathBox.Text = _currentRemotePath;
+        MoveBrowseLocalBtn.Visibility = _sourceType == GallerySourceType.LocalFolder ? Visibility.Visible : Visibility.Collapsed;
+
+        MoveQuickFoldersHost.Children.Clear();
+
+        void AddQuickTarget(string label, string relPath)
+        {
+            var b = new Button
+            {
+                Content = label,
+                HorizontalContentAlignment = HorizontalAlignment.Left,
+                Style = (Style)FindResource("SecondaryButtonStyle"),
+                Padding = new Thickness(12, 7, 12, 7),
+                Margin = new Thickness(0, 0, 0, 6)
+            };
+            b.Click += (_, _) =>
+            {
+                _absoluteLocalMoveDest = null;
+                MoveTargetPathBox.Text = relPath;
+            };
+            MoveQuickFoldersHost.Children.Add(b);
+        }
+
+        AddQuickTarget("🏠 画廊根目录 (/)", "");
+        if (!string.IsNullOrEmpty(_currentRemotePath))
+        {
+            var idx = _currentRemotePath.LastIndexOf('/');
+            var parent = idx > 0 ? _currentRemotePath[..idx] : "";
+            AddQuickTarget($"↑ 上级目录 ({(string.IsNullOrEmpty(parent) ? "/" : "/" + parent)})", parent);
+        }
+        foreach (var dir in _currentFolders)
+        {
+            // Don't offer moving a folder into itself
+            if (targets.Any(t => t.IsFolder && string.Equals(t.ItemPath, dir.FullPath, StringComparison.OrdinalIgnoreCase)))
+                continue;
+            AddQuickTarget($"📁 {dir.Name}   (/{dir.FullPath})", dir.FullPath);
+        }
+
+        MoveModalOverlay.Tag = fromLightbox;
+        MoveModalOverlay.Visibility = Visibility.Visible;
+    }
+
+    private void MoveBrowseLocal_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFolderDialog { Title = "选择目标本地文件夹" };
+        if (Directory.Exists(_config.Data.Settings.GalleryConfig.LocalFolderPath))
+            dlg.InitialDirectory = _config.Data.Settings.GalleryConfig.LocalFolderPath;
+        if (dlg.ShowDialog() == true && !string.IsNullOrWhiteSpace(dlg.FolderName))
+        {
+            _absoluteLocalMoveDest = dlg.FolderName;
+            MoveTargetPathBox.Text = dlg.FolderName;
+        }
+    }
+
+    private void MoveModalCancel_Click(object sender, RoutedEventArgs e) => MoveModalOverlay.Visibility = Visibility.Collapsed;
+
+    private async void MoveModalConfirm_Click(object sender, RoutedEventArgs e)
+    {
+        if (!IsWritableSource || _sourceType == null || _pendingMoveTargets.Count == 0) return;
+        var rawBox = (MoveTargetPathBox.Text ?? "").Trim();
+        var targetRel = rawBox.Replace('\\', '/').Trim('/');
+        var absLocal = _absoluteLocalMoveDest;
+        if (_sourceType == GallerySourceType.LocalFolder && Path.IsPathRooted(rawBox))
+            absLocal = rawBox;
+
+        bool fromLightbox = MoveModalOverlay.Tag is true;
+        MoveModalOverlay.Visibility = Visibility.Collapsed;
+
+        int ok = 0;
+        string? lastErr = null;
+        foreach (var t in _pendingMoveTargets)
+        {
+            try
+            {
+                await _remoteGallery.MoveItemAsync(
+                    _config.Data.Settings.GalleryConfig,
+                    _sourceType.Value,
+                    t.ItemPath,
+                    t.LeafName,
+                    t.IsFolder,
+                    targetRel,
+                    absLocal);
+                ok++;
+            }
+            catch (Exception ex) { lastErr = ex.Message; }
+        }
+
+        _imageLoader.ClearMemoryCache();
+        if (fromLightbox) CloseLightbox();
+        ShowBubbleRequested?.Invoke(lastErr == null
+            ? $"已成功移动 {ok} 个项目"
+            : $"已移动 {ok}/{_pendingMoveTargets.Count}，部分失败：{lastErr}");
+        await RefreshAsync();
+    }
+
+    private async Task ConfirmDeleteAsync(List<(string ItemPath, string LeafName, bool IsFolder)> targets, bool fromLightbox = false)
+    {
+        if (!IsWritableSource || _sourceType == null || targets.Count == 0) return;
+        var prompt = targets.Count == 1
+            ? $"确定要永久删除{(targets[0].IsFolder ? "文件夹（含其全部子内容）" : "文件")}「{targets[0].LeafName}」吗？\n此操作无法撤销！"
+            : $"确定要永久删除选中的 {targets.Count} 个文件吗？\n此操作无法撤销！";
+        if (MessageBox.Show(prompt, "确认删除", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            return;
+
+        int ok = 0;
+        string? lastErr = null;
+        foreach (var t in targets)
+        {
+            try
+            {
+                await _remoteGallery.DeleteItemAsync(_config.Data.Settings.GalleryConfig, _sourceType.Value, t.ItemPath, t.IsFolder);
+                ok++;
+            }
+            catch (Exception ex) { lastErr = ex.Message; }
+        }
+
+        _imageLoader.ClearMemoryCache();
+        ShowBubbleRequested?.Invoke(lastErr == null ? $"已删除 {ok} 个项目" : $"已删除 {ok}/{targets.Count}，部分失败：{lastErr}");
+
+        if (fromLightbox)
+        {
+            var prevIdx = _lightboxIndex;
+            await RefreshAsync();
+            if (_items.Count > 0)
+                await OpenLightboxAsync(Math.Min(prevIdx, _items.Count - 1));
+            else
+                CloseLightbox();
+        }
+        else
+        {
+            await RefreshAsync();
+        }
+    }
+
+    // ==================== Monitor-Adaptive Lightbox Viewer ====================
+
+    private void ResetLightboxTransform()
+    {
+        LightboxScale.ScaleX = 1;
+        LightboxScale.ScaleY = 1;
+        LightboxPan.X = 0;
+        LightboxPan.Y = 0;
+        UpdateLightboxZoomBadge();
+    }
+
+    private void UpdateLightboxZoomBadge()
+    {
+        int pct = (int)Math.Round(LightboxScale.ScaleX * 100);
+        var dims = _lightboxPixelW > 0 && _lightboxPixelH > 0 ? $"{_lightboxPixelW}×{_lightboxPixelH} · " : "";
+        LightboxResolutionBadge.Text = pct == 100 ? $"{dims}适应屏幕 (100%)" : $"{dims}{pct}%";
+    }
+
     private async Task OpenLightboxAsync(int index)
     {
         if (index < 0 || index >= _items.Count) return;
         _lightboxIndex = index;
         var item = _items[index];
 
-        LightboxScale.ScaleX = 1;
-        LightboxScale.ScaleY = 1;
+        _lightboxPixelW = 0;
+        _lightboxPixelH = 0;
+        ResetLightboxTransform();
         LightboxFilename.Text = $"{item.Filename}  ({index + 1}/{_items.Count})";
         LightboxImage.Source = null;
         _lightboxCurrentBytes = null;
+        LightboxLoadingText.Text = "正在加载原图...";
         LightboxLoadingText.Visibility = Visibility.Visible;
         LightboxOverlay.Visibility = Visibility.Visible;
 
-        MetaFilename.Text = item.Filename;
+        bool canWrite = item.SourceType != GallerySourceType.ComfyHistory;
+        LightboxRenameBtn.Visibility = canWrite ? Visibility.Visible : Visibility.Collapsed;
+        LightboxMoveBtn.Visibility = canWrite ? Visibility.Visible : Visibility.Collapsed;
+        LightboxDeleteBtn.Visibility = canWrite ? Visibility.Visible : Visibility.Collapsed;
         RevealExplorerBtn.Visibility = item.SourceType == GallerySourceType.LocalFolder ? Visibility.Visible : Visibility.Collapsed;
+
+        MetaFilename.Text = item.Filename;
+        MetaDims.Text = string.IsNullOrEmpty(item.SizeFormatted) ? "加载中..." : item.SizeFormatted;
         MetaSource.Text = item.SourceType switch
         {
-            GallerySourceType.LocalFolder => $"本地文件: {item.RemotePath}  {item.SizeFormatted}",
-            GallerySourceType.Smb => $"SMB: {item.RemotePath}  {item.SizeFormatted}",
-            GallerySourceType.Ftp => $"FTP: {item.RemotePath}  {item.SizeFormatted}",
-            GallerySourceType.WebDav => $"WebDAV: {item.RemotePath}  {item.SizeFormatted}",
+            GallerySourceType.LocalFolder => $"本地文件: {item.RemotePath}",
+            GallerySourceType.Smb => $"SMB: {item.RemotePath}",
+            GallerySourceType.Ftp => $"FTP: {item.RemotePath}",
+            GallerySourceType.WebDav => $"WebDAV: {item.RemotePath}",
             _ => $"ComfyUI 输出 ({item.Type})"
         };
 
@@ -406,6 +879,13 @@ public partial class GalleryView : UserControl
             _lightboxCurrentBytes = bytes;
             var fullBmp = MemoryImageLoader.DecodeFromBytes(bytes, decodePixelWidth: 0);
             LightboxImage.Source = fullBmp;
+            if (fullBmp != null)
+            {
+                _lightboxPixelW = fullBmp.PixelWidth;
+                _lightboxPixelH = fullBmp.PixelHeight;
+                MetaDims.Text = $"{_lightboxPixelW} × {_lightboxPixelH} px  ·  {item.SizeFormatted}";
+                UpdateLightboxZoomBadge();
+            }
             LightboxLoadingText.Visibility = Visibility.Collapsed;
         }
         catch (Exception ex)
@@ -434,6 +914,81 @@ public partial class GalleryView : UserControl
         if (!IsLightboxOpen || _items.Count == 0) return;
         var next = (_lightboxIndex + delta + _items.Count) % _items.Count;
         await OpenLightboxAsync(next);
+    }
+
+    private void LightboxImage_MouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        var factor = e.Delta > 0 ? 1.15 : 0.87;
+        var next = Math.Clamp(LightboxScale.ScaleX * factor, 0.5, 6.0);
+        LightboxScale.ScaleX = next;
+        LightboxScale.ScaleY = next;
+        if (next <= 1.01)
+        {
+            LightboxPan.X = 0;
+            LightboxPan.Y = 0;
+        }
+        UpdateLightboxZoomBadge();
+        e.Handled = true;
+    }
+
+    private void LightboxViewport_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount == 2)
+        {
+            ResetLightboxTransform();
+            e.Handled = true;
+            return;
+        }
+        if (LightboxScale.ScaleX > 1.01)
+        {
+            _isPanning = true;
+            _panStart = e.GetPosition(LightboxViewport);
+            _panOriginX = LightboxPan.X;
+            _panOriginY = LightboxPan.Y;
+            LightboxViewport.CaptureMouse();
+            LightboxViewport.Cursor = Cursors.SizeAll;
+        }
+    }
+
+    private void LightboxViewport_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_isPanning) return;
+        var pos = e.GetPosition(LightboxViewport);
+        LightboxPan.X = _panOriginX + (pos.X - _panStart.X);
+        LightboxPan.Y = _panOriginY + (pos.Y - _panStart.Y);
+    }
+
+    private void LightboxViewport_MouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_isPanning)
+        {
+            _isPanning = false;
+            LightboxViewport.ReleaseMouseCapture();
+            LightboxViewport.Cursor = Cursors.Arrow;
+        }
+    }
+
+    private void ResetZoom_Click(object sender, RoutedEventArgs e) => ResetLightboxTransform();
+
+    private void LightboxRename_Click(object sender, RoutedEventArgs e)
+    {
+        if (_lightboxIndex < 0 || _lightboxIndex >= _items.Count) return;
+        var item = _items[_lightboxIndex];
+        OpenRenameModal(item.RemotePath, item.Filename, isFolder: false, fromLightbox: true);
+    }
+
+    private void LightboxMove_Click(object sender, RoutedEventArgs e)
+    {
+        if (_lightboxIndex < 0 || _lightboxIndex >= _items.Count) return;
+        var item = _items[_lightboxIndex];
+        OpenMoveModal(new List<(string, string, bool)> { (item.RemotePath, item.Filename, false) }, fromLightbox: true);
+    }
+
+    private async void LightboxDelete_Click(object sender, RoutedEventArgs e)
+    {
+        if (_lightboxIndex < 0 || _lightboxIndex >= _items.Count) return;
+        var item = _items[_lightboxIndex];
+        await ConfirmDeleteAsync(new List<(string, string, bool)> { (item.RemotePath, item.Filename, false) }, fromLightbox: true);
     }
 
     private async void Source_Click(object sender, RoutedEventArgs e)
@@ -522,24 +1077,10 @@ public partial class GalleryView : UserControl
             try { Process.Start("explorer.exe", $"/select,\"{path}\""); } catch { }
         }
     }
+
     private void CloseLightbox_Click(object sender, RoutedEventArgs e) => CloseLightbox();
     private async void PrevImage_Click(object sender, RoutedEventArgs e) => await StepLightboxAsync(-1);
     private async void NextImage_Click(object sender, RoutedEventArgs e) => await StepLightboxAsync(1);
-
-    private void LightboxImage_MouseWheel(object sender, MouseWheelEventArgs e)
-    {
-        var factor = e.Delta > 0 ? 1.15 : 0.87;
-        var next = Math.Clamp(LightboxScale.ScaleX * factor, 0.5, 4.5);
-        LightboxScale.ScaleX = next;
-        LightboxScale.ScaleY = next;
-        e.Handled = true;
-    }
-
-    private void ResetZoom_Click(object sender, RoutedEventArgs e)
-    {
-        LightboxScale.ScaleX = 1;
-        LightboxScale.ScaleY = 1;
-    }
 
     private void CopyPositive_Click(object sender, RoutedEventArgs e)
     {
