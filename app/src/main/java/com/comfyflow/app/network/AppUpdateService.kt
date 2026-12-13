@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import com.comfyflow.app.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -18,7 +19,7 @@ import java.util.concurrent.TimeUnit
 data class AppUpdateInfo(
     val success: Boolean,
     val hasUpdate: Boolean = false,
-    val currentVersion: String = "1.3.2",
+    val currentVersion: String = BuildConfig.VERSION_NAME,
     val latestVersion: String = "",
     val releaseName: String = "",
     val releaseNotes: String = "",
@@ -67,9 +68,9 @@ object AppUpdateService {
     fun getCurrentVersionName(context: Context): String {
         return try {
             val info = context.packageManager.getPackageInfo(context.packageName, 0)
-            info.versionName ?: "1.3.2"
+            info.versionName ?: BuildConfig.VERSION_NAME
         } catch (_: Throwable) {
-            "1.3.2"
+            BuildConfig.VERSION_NAME
         }
     }
 
