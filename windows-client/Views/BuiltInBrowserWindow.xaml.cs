@@ -40,7 +40,7 @@ public partial class BuiltInBrowserWindow : Window
 
             core.SourceChanged += (_, _) =>
             {
-                Dispatcher.Invoke(() =>
+                Dispatcher.BeginInvoke(() =>
                 {
                     AddressBox.Text = core.Source ?? "";
                     BackBtn.IsEnabled = core.CanGoBack;
@@ -50,7 +50,7 @@ public partial class BuiltInBrowserWindow : Window
 
             core.DocumentTitleChanged += (_, _) =>
             {
-                Dispatcher.Invoke(() =>
+                Dispatcher.BeginInvoke(() =>
                 {
                     Title = string.IsNullOrWhiteSpace(core.DocumentTitle)
                         ? "ComfyEverywhere 内置浏览器"

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -28,10 +29,14 @@ public partial class BackendView : UserControl
     private readonly DispatcherTimer _logFlushTimer;
     private readonly ConcurrentQueue<string> _pendingBackendLogs = new();
     private readonly ConcurrentQueue<string> _pendingShellLogs = new();
-    private readonly Queue<string> _visibleBackendLines = new();
-    private const int MaxVisibleLogLines = 900;
+    private readonly ObservableCollection<string> _visibleBackendLines = new();
+    private const int MaxVisibleLogLines = 1200;
+    private const int MaxDrainPerTick = 220;
+    private const int MaxPendingQueueBacklog = 2400;
     private static readonly Regex AnsiEscapeRegex = new(@"\x1B\[[0-9;?]*[ -/]*[@-~]", RegexOptions.Compiled);
-    private bool _backendLogDirty;
+    private volatile bool _backendLogDirty;
+    private bool _backendActionBusy;
+    private ScrollViewer? _backendLogScrollViewer;
 
     private BackendBuildInfo _buildInfo = new();
     private CancellationTokenSource? _diskCalcCts;
@@ -64,12 +69,16 @@ public partial class BackendView : UserControl
         {
             var clean = StripAnsi(line);
             _pendingBackendLogs.Enqueue(clean);
+            while (_pendingBackendLogs.Count > MaxPendingQueueBacklog)
+                _pendingBackendLogs.TryDequeue(out string? _);
             _backendLogDirty = true;
         };
 
-        _logFlushTimer = new DispatcherTimer(DispatcherPriority.Background)
+        BackendLogList.ItemsSource = _visibleBackendLines;
+
+        _logFlushTimer = new DispatcherTimer(DispatcherPriority.ContextIdle)
         {
-            Interval = TimeSpan.FromMilliseconds(120)
+            Interval = TimeSpan.FromMilliseconds(160)
         };
         _logFlushTimer.Tick += (_, _) => FlushPendingLogs();
         _logFlushTimer.Start();
@@ -178,8 +187,13 @@ public partial class BackendView : UserControl
             : $"本地后端 · {_buildInfo.ShortCommit}";
         SubtitleText.Text = shortCommit;
 
-        // Calculate total disk size asynchronously without blocking UI
+        // Calculate total disk size asynchronously without competing with active backend boot I/O
         _diskCalcCts?.Cancel();
+        if (_backend.IsStarting)
+        {
+            OvDiskText.Text = "后端启动后再统计（点击右上角刷新）";
+            return;
+        }
         _diskCalcCts = new CancellationTokenSource();
         var token = _diskCalcCts.Token;
         OvDiskText.Text = "计算中...";
@@ -187,6 +201,14 @@ public partial class BackendView : UserControl
         if (!token.IsCancellationRequested)
         {
             OvDiskText.Text = sizeStr;
+        }
+    }
+
+    private void SetButtonStyleIfChanged(Button btn, string resourceKey)
+    {
+        if (TryFindResource(resourceKey) is Style target && !ReferenceEquals(btn.Style, target))
+        {
+            btn.Style = target;
         }
     }
 
@@ -203,8 +225,8 @@ public partial class BackendView : UserControl
             StatusDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "WarningBrush");
             StatusPillText.SetResourceReference(TextBlock.ForegroundProperty, "WarningBrush");
             StartStopBtn.Content = "⏹ 停止";
-            StartStopBtn.Style = (Style)FindResource("DangerButtonStyle");
-            RestartBtn.IsEnabled = true;
+            SetButtonStyleIfChanged(StartStopBtn, "DangerButtonStyle");
+            RestartBtn.IsEnabled = !_backendActionBusy;
             OvProcessText.Text = $"正在启动 (PID: {_backend.ManagedPid?.ToString() ?? "-"})";
         }
         else if (_backend.IsManagedRunning)
@@ -213,8 +235,8 @@ public partial class BackendView : UserControl
             StatusDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "SuccessBrush");
             StatusPillText.SetResourceReference(TextBlock.ForegroundProperty, "SuccessBrush");
             StartStopBtn.Content = "⏹ 停止后端";
-            StartStopBtn.Style = (Style)FindResource("DangerButtonStyle");
-            RestartBtn.IsEnabled = true;
+            SetButtonStyleIfChanged(StartStopBtn, "DangerButtonStyle");
+            RestartBtn.IsEnabled = !_backendActionBusy;
             var uptime = _backend.StartedAt.HasValue
                 ? FormatDuration(DateTime.Now - _backend.StartedAt.Value)
                 : "";
@@ -226,7 +248,7 @@ public partial class BackendView : UserControl
             StatusDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "AccentCyanBrush");
             StatusPillText.SetResourceReference(TextBlock.ForegroundProperty, "AccentCyanBrush");
             StartStopBtn.Content = "▶ 启动后端";
-            StartStopBtn.Style = (Style)FindResource("SecondaryButtonStyle");
+            SetButtonStyleIfChanged(StartStopBtn, "SecondaryButtonStyle");
             RestartBtn.IsEnabled = false;
             OvProcessText.Text = $"检测到外部 ComfyUI 正在监听端口 {port}";
         }
@@ -236,10 +258,11 @@ public partial class BackendView : UserControl
             StatusDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "TextMutedBrush");
             StatusPillText.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
             StartStopBtn.Content = "▶ 启动后端";
-            StartStopBtn.Style = (Style)FindResource("PrimaryButtonStyle");
+            SetButtonStyleIfChanged(StartStopBtn, "PrimaryButtonStyle");
             RestartBtn.IsEnabled = false;
             OvProcessText.Text = "未启动";
         }
+        StartStopBtn.IsEnabled = !_backendActionBusy;
     }
 
     private static string FormatDuration(TimeSpan ts)
@@ -252,44 +275,59 @@ public partial class BackendView : UserControl
     private static string StripAnsi(string raw)
     {
         if (string.IsNullOrEmpty(raw)) return "";
-        return raw.IndexOf('\x1B') >= 0 ? AnsiEscapeRegex.Replace(raw, "") : raw;
+        var cleaned = raw.IndexOf('\x1B') >= 0 ? AnsiEscapeRegex.Replace(raw, "") : raw;
+        var crIdx = cleaned.LastIndexOf('\r');
+        if (crIdx >= 0 && crIdx < cleaned.Length - 1)
+            cleaned = cleaned[(crIdx + 1)..];
+        return cleaned.TrimEnd('\r');
+    }
+
+    private ScrollViewer? GetBackendLogScrollViewer()
+    {
+        if (_backendLogScrollViewer != null) return _backendLogScrollViewer;
+        if (VisualTreeHelper.GetChildrenCount(BackendLogList) > 0 &&
+            VisualTreeHelper.GetChild(BackendLogList, 0) is Border border &&
+            border.Child is ScrollViewer sv)
+        {
+            _backendLogScrollViewer = sv;
+        }
+        return _backendLogScrollViewer;
     }
 
     private void FlushPendingLogs()
     {
-        // 1. Flush backend logs in ONE batched UI update (never starves mouse/keyboard input!)
+        // 1. Flush backend logs into virtualized ListBox (O(1) layout, bounded per tick, zero UI stall!)
         if (_backendLogDirty)
         {
-            var batch = new StringBuilder();
-            int drained = 0;
-            bool overflowed = false;
-            while (_pendingBackendLogs.TryDequeue(out var line))
+            bool visible = IsVisible && TerminalPanel.Visibility == Visibility.Visible && BackendLogList.Visibility == Visibility.Visible;
+            if (visible)
             {
-                _visibleBackendLines.Enqueue(line);
-                if (_visibleBackendLines.Count > MaxVisibleLogLines)
+                int drained = 0;
+                while (drained < MaxDrainPerTick && _pendingBackendLogs.TryDequeue(out var line))
                 {
-                    _visibleBackendLines.Dequeue();
-                    overflowed = true;
+                    _visibleBackendLines.Add(line);
+                    drained++;
                 }
-                batch.AppendLine(line);
-                drained++;
-            }
-            _backendLogDirty = !_pendingBackendLogs.IsEmpty;
+                while (_visibleBackendLines.Count > MaxVisibleLogLines)
+                {
+                    _visibleBackendLines.RemoveAt(0);
+                }
+                _backendLogDirty = !_pendingBackendLogs.IsEmpty;
 
-            if (drained > 0 && IsVisible && TerminalPanel.Visibility == Visibility.Visible && BackendLogBox.Visibility == Visibility.Visible)
+                if (drained > 0 && AutoScrollCheck.IsChecked == true)
+                {
+                    var sv = GetBackendLogScrollViewer();
+                    if (sv != null)
+                        sv.ScrollToBottom();
+                    else if (_visibleBackendLines.Count > 0)
+                        BackendLogList.ScrollIntoView(_visibleBackendLines[^1]);
+                }
+            }
+            else
             {
-                if (overflowed || BackendLogBox.Text.Length > 120_000)
-                {
-                    BackendLogBox.Text = string.Join(Environment.NewLine, _visibleBackendLines) + Environment.NewLine;
-                }
-                else
-                {
-                    BackendLogBox.AppendText(batch.ToString());
-                }
-                if (AutoScrollCheck.IsChecked == true)
-                {
-                    BackendLogBox.ScrollToEnd();
-                }
+                // Tab is hidden: discard queued incremental lines; full sync happens on tab activation from LocalBackendService ring buffer
+                while (_pendingBackendLogs.TryDequeue(out _)) { }
+                _backendLogDirty = false;
             }
         }
 
@@ -297,12 +335,16 @@ public partial class BackendView : UserControl
         if (!_pendingShellLogs.IsEmpty)
         {
             var sb = new StringBuilder();
-            while (_pendingShellLogs.TryDequeue(out var line))
+            int count = 0;
+            while (count < MaxDrainPerTick && _pendingShellLogs.TryDequeue(out var line))
+            {
                 sb.AppendLine(line);
+                count++;
+            }
             if (sb.Length > 0)
             {
-                if (VenvShellOutputBox.Text.Length > 120_000)
-                    VenvShellOutputBox.Text = VenvShellOutputBox.Text[^60_000..];
+                if (VenvShellOutputBox.Text.Length > 100_000)
+                    VenvShellOutputBox.Text = VenvShellOutputBox.Text[^50_000..];
                 VenvShellOutputBox.AppendText(sb.ToString());
                 if (AutoScrollCheck.IsChecked == true)
                     VenvShellOutputBox.ScrollToEnd();
@@ -312,60 +354,97 @@ public partial class BackendView : UserControl
 
     private void SyncBackendLogBoxNow()
     {
-        while (_pendingBackendLogs.TryDequeue(out var line))
-        {
-            _visibleBackendLines.Enqueue(line);
-            if (_visibleBackendLines.Count > MaxVisibleLogLines)
-                _visibleBackendLines.Dequeue();
-        }
+        while (_pendingBackendLogs.TryDequeue(out _)) { }
         _backendLogDirty = false;
-        if (_visibleBackendLines.Count == 0)
+
+        var buffered = _backend.GetBufferedLogs();
+        var start = Math.Max(0, buffered.Count - MaxVisibleLogLines);
+        _visibleBackendLines.Clear();
+        for (int i = start; i < buffered.Count; i++)
+            _visibleBackendLines.Add(StripAnsi(buffered[i].Text));
+
+        if (AutoScrollCheck.IsChecked == true && _visibleBackendLines.Count > 0)
         {
-            var buffered = _backend.GetBufferedLogs();
-            var start = Math.Max(0, buffered.Count - MaxVisibleLogLines);
-            for (int i = start; i < buffered.Count; i++)
-                _visibleBackendLines.Enqueue(StripAnsi(buffered[i].Text));
+            Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () =>
+            {
+                var sv = GetBackendLogScrollViewer();
+                if (sv != null) sv.ScrollToBottom();
+                else if (_visibleBackendLines.Count > 0) BackendLogList.ScrollIntoView(_visibleBackendLines[^1]);
+            });
         }
-        BackendLogBox.Text = _visibleBackendLines.Count > 0
-            ? string.Join(Environment.NewLine, _visibleBackendLines) + Environment.NewLine
-            : "";
-        if (AutoScrollCheck.IsChecked == true)
-            BackendLogBox.ScrollToEnd();
+    }
+
+    private void BackendLogList_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.C && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            if (BackendLogList.SelectedItems.Count > 0)
+            {
+                var selected = BackendLogList.SelectedItems.Cast<string>();
+                try
+                {
+                    Clipboard.SetText(string.Join(Environment.NewLine, selected));
+                    ShowBubbleRequested?.Invoke("已复制选中日志");
+                }
+                catch { }
+                e.Handled = true;
+            }
+        }
     }
 
     private async void StartStopBtn_Click(object sender, RoutedEventArgs e)
     {
-        SaveBasicArgsFromUi();
-        if (_backend.IsManagedRunning || _backend.IsStarting)
+        if (_backendActionBusy) return;
+        _backendActionBusy = true;
+        RefreshRuntimeStatusUi();
+        try
         {
-            var res = await _backend.StopAsync();
-            ShowBubbleRequested?.Invoke(res.Message);
+            SaveBasicArgsFromUi();
+            if (_backend.IsManagedRunning || _backend.IsStarting)
+            {
+                var res = await _backend.StopAsync();
+                ShowBubbleRequested?.Invoke(res.Message);
+            }
+            else
+            {
+                var res = await _backend.StartAsync(_config.Data.Settings.BackendConfig);
+                ShowBubbleRequested?.Invoke(res.Message);
+                if (res.Ok && _backend.IsManagedRunning)
+                {
+                    SwitchSubTab("Terminal");
+                    SwitchTerminalMode("Logs");
+                }
+            }
         }
-        else
+        finally
         {
-            var res = await _backend.StartAsync(_config.Data.Settings.BackendConfig);
+            _backendActionBusy = false;
+            RefreshRuntimeStatusUi();
+        }
+    }
+
+    private async void RestartBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_backendActionBusy) return;
+        _backendActionBusy = true;
+        RefreshRuntimeStatusUi();
+        try
+        {
+            SaveBasicArgsFromUi();
+            ShowBubbleRequested?.Invoke("正在重启 ComfyUI 后端...");
+            var res = await _backend.RestartAsync(_config.Data.Settings.BackendConfig);
             ShowBubbleRequested?.Invoke(res.Message);
-            if (res.Ok && _backend.IsManagedRunning)
+            if (res.Ok)
             {
                 SwitchSubTab("Terminal");
                 SwitchTerminalMode("Logs");
             }
         }
-        RefreshRuntimeStatusUi();
-    }
-
-    private async void RestartBtn_Click(object sender, RoutedEventArgs e)
-    {
-        SaveBasicArgsFromUi();
-        ShowBubbleRequested?.Invoke("正在重启 ComfyUI 后端...");
-        var res = await _backend.RestartAsync(_config.Data.Settings.BackendConfig);
-        ShowBubbleRequested?.Invoke(res.Message);
-        if (res.Ok)
+        finally
         {
-            SwitchSubTab("Terminal");
-            SwitchTerminalMode("Logs");
+            _backendActionBusy = false;
+            RefreshRuntimeStatusUi();
         }
-        RefreshRuntimeStatusUi();
     }
 
     private void OpenWorkspaceBtn_Click(object sender, RoutedEventArgs e)
@@ -1058,12 +1137,13 @@ public partial class BackendView : UserControl
     private void SwitchTerminalMode(string mode)
     {
         var isLogs = mode == "Logs";
-        BackendLogBox.Visibility = isLogs ? Visibility.Visible : Visibility.Collapsed;
+        BackendLogList.Visibility = isLogs ? Visibility.Visible : Visibility.Collapsed;
         VenvShellOutputBox.Visibility = isLogs ? Visibility.Collapsed : Visibility.Visible;
         ShellInputBar.Visibility = isLogs ? Visibility.Collapsed : Visibility.Visible;
         TermModeLogsBtn.Style = (Style)FindResource(isLogs ? "PillButtonActiveStyle" : "PillButtonStyle");
         TermModeShellBtn.Style = (Style)FindResource(isLogs ? "PillButtonStyle" : "PillButtonActiveStyle");
-        if (!isLogs) ShellCmdBox.Focus();
+        if (isLogs) SyncBackendLogBoxNow();
+        else ShellCmdBox.Focus();
     }
 
     private string BuildShellBanner()
@@ -1075,22 +1155,27 @@ public partial class BackendView : UserControl
 
     private void CopyTerminalBtn_Click(object sender, RoutedEventArgs e)
     {
-        var text = BackendLogBox.Visibility == Visibility.Visible ? BackendLogBox.Text : VenvShellOutputBox.Text;
+        var text = BackendLogList.Visibility == Visibility.Visible
+            ? string.Join(Environment.NewLine, _visibleBackendLines)
+            : VenvShellOutputBox.Text;
         if (!string.IsNullOrEmpty(text))
         {
-            Clipboard.SetText(text);
-            ShowBubbleRequested?.Invoke("已复制终端输出");
+            try
+            {
+                Clipboard.SetText(text);
+                ShowBubbleRequested?.Invoke("已复制终端输出");
+            }
+            catch { }
         }
     }
 
     private void ClearTerminalBtn_Click(object sender, RoutedEventArgs e)
     {
-        if (BackendLogBox.Visibility == Visibility.Visible)
+        if (BackendLogList.Visibility == Visibility.Visible)
         {
             _backend.ClearLogs();
             while (_pendingBackendLogs.TryDequeue(out _)) { }
             _visibleBackendLines.Clear();
-            BackendLogBox.Clear();
         }
         else
         {

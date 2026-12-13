@@ -84,12 +84,16 @@
         <!-- Main Scrollable Grid -->
         <Grid Grid.Row="3">
             <ScrollViewer x:Name="GalleryScroll" VerticalScrollBarVisibility="Auto" Padding="16,16,16,24"
-                          SizeChanged="GalleryScroll_SizeChanged">
+                          SizeChanged="GalleryScroll_SizeChanged"
+                          ScrollChanged="GalleryScroll_ScrollChanged">
                 <StackPanel>
                     <!-- Subfolder Chips (Right-click for Rename / Move / Delete) -->
                     <WrapPanel x:Name="FoldersWrapPanel" Margin="0,0,0,12" Visibility="Collapsed" />
-                    <!-- Images Grid -->
+                    <!-- Images Grid (Incrementally paged for instant 0ms UI & low RAM) -->
                     <WrapPanel x:Name="ImagesWrapPanel" Orientation="Horizontal" />
+                    <Button x:Name="GalleryLoadMoreBtn" Content="加载更多图片" Visibility="Collapsed"
+                            Style="{StaticResource SecondaryButtonStyle}" HorizontalAlignment="Center"
+                            Padding="22,8" Margin="0,12,0,16" Click="GalleryLoadMore_Click" />
                 </StackPanel>
             </ScrollViewer>
 

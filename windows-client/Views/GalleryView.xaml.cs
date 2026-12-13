@@ -10,6 +10,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using ComfyEverywhere.Models;
 using ComfyEverywhere.Services;
 using Microsoft.Win32;
@@ -28,6 +29,8 @@ public partial class GalleryView : UserControl
     private string _currentRemotePath = "";
     private List<RemoteDirectoryEntry> _currentFolders = new();
     private List<GalleryItem> _items = new();
+    private int _renderedItemCount;
+    private const int GalleryBatchSize = 60;
     private int _lightboxIndex = -1;
     private byte[]? _lightboxCurrentBytes;
     private int _lightboxPixelW;
@@ -158,6 +161,67 @@ public partial class GalleryView : UserControl
         }
     }
 
+    private void ReleaseRenderedImageSources()
+    {
+        foreach (var card in ImagesWrapPanel.Children.OfType<Border>())
+        {
+            if (card.Child is Grid g && g.Children.Count > 0 && g.Children[0] is Border imgHost && imgHost.Child is Grid imgGrid)
+            {
+                foreach (var img in imgGrid.Children.OfType<Image>())
+                    img.Source = null;
+            }
+        }
+    }
+
+    private void AppendNextGalleryBatch(CancellationToken ct)
+    {
+        if (ct.IsCancellationRequested) return;
+        if (_renderedItemCount >= _items.Count)
+        {
+            GalleryLoadMoreBtn.Visibility = Visibility.Collapsed;
+            SummaryText.Text = $"共 {_items.Count} 张图片";
+            return;
+        }
+
+        double cardW = ComputeAdaptiveCardWidth();
+        int end = Math.Min(_items.Count, _renderedItemCount + GalleryBatchSize);
+        for (int i = _renderedItemCount; i < end; i++)
+        {
+            ImagesWrapPanel.Children.Add(BuildGalleryCard(_items[i], i, cardW, ct));
+        }
+        _renderedItemCount = end;
+
+        if (_renderedItemCount < _items.Count)
+        {
+            int rem = _items.Count - _renderedItemCount;
+            GalleryLoadMoreBtn.Content = $"加载更多图片（已显示 {_renderedItemCount} / {_items.Count}，剩余 {rem} 张）";
+            GalleryLoadMoreBtn.Visibility = Visibility.Visible;
+            SummaryText.Text = $"已加载 {_renderedItemCount} / {_items.Count} 张";
+        }
+        else
+        {
+            GalleryLoadMoreBtn.Visibility = Visibility.Collapsed;
+            SummaryText.Text = $"共 {_items.Count} 张图片";
+        }
+    }
+
+    private void GalleryScroll_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (_loadCts == null || _loadCts.IsCancellationRequested) return;
+        if (_renderedItemCount >= _items.Count) return;
+        if (GalleryScroll.ScrollableHeight > 0 &&
+            GalleryScroll.VerticalOffset >= GalleryScroll.ScrollableHeight - 360)
+        {
+            AppendNextGalleryBatch(_loadCts.Token);
+        }
+    }
+
+    private void GalleryLoadMore_Click(object sender, RoutedEventArgs e)
+    {
+        if (_loadCts == null || _loadCts.IsCancellationRequested) return;
+        AppendNextGalleryBatch(_loadCts.Token);
+    }
+
     public async Task RefreshAsync()
     {
         _loadCts?.Cancel();
@@ -166,11 +230,15 @@ public partial class GalleryView : UserControl
 
         FoldersWrapPanel.Children.Clear();
         FoldersWrapPanel.Visibility = Visibility.Collapsed;
+        ReleaseRenderedImageSources();
         ImagesWrapPanel.Children.Clear();
+        GalleryLoadMoreBtn.Visibility = Visibility.Collapsed;
+        _renderedItemCount = 0;
         _cardWidgets.Clear();
         _selectedItemIds.Clear();
         _currentFolders.Clear();
         _items.Clear();
+        GalleryScroll.ScrollToTop();
         UpdateMultiSelectBarUi();
         SummaryText.Text = "";
 
@@ -243,12 +311,7 @@ public partial class GalleryView : UserControl
 
             if (ct.IsCancellationRequested) return;
 
-            SummaryText.Text = $"共 {_items.Count} 张图片";
-            double cardW = ComputeAdaptiveCardWidth();
-            for (int i = 0; i < _items.Count; i++)
-            {
-                ImagesWrapPanel.Children.Add(BuildGalleryCard(_items[i], i, cardW, ct));
-            }
+            AppendNextGalleryBatch(ct);
 
             if (_items.Count == 0 && FoldersWrapPanel.Children.Count == 0)
             {
@@ -444,9 +507,12 @@ public partial class GalleryView : UserControl
         var gCfg = _config.Data.Settings.GalleryConfig;
         _ = Task.Run(async () =>
         {
-            var bmp = await _imageLoader.LoadGalleryItemAsync(prof, gCfg, item, decodePixelWidth: 380, ct: ct);
+            if (ct.IsCancellationRequested) return;
+            var bmp = await _imageLoader.LoadGalleryItemAsync(prof, gCfg, item, decodePixelWidth: 320, ct: ct);
+            if (ct.IsCancellationRequested) return;
             await Dispatcher.InvokeAsync(() =>
             {
+                if (ct.IsCancellationRequested) return;
                 if (bmp != null)
                 {
                     img.Source = bmp;
@@ -456,7 +522,7 @@ public partial class GalleryView : UserControl
                 {
                     loadingLbl.Text = "预览失败";
                 }
-            });
+            }, DispatcherPriority.Background);
         }, ct);
 
         Grid.SetRow(imgHost, 0);

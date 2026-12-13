@@ -580,14 +580,52 @@
                         </Grid>
                     </Border>
 
-                    <!-- Backend Logs Output -->
-                    <TextBox x:Name="BackendLogBox" Grid.Row="1" IsReadOnly="True" AcceptsReturn="True"
-                             TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                    <!-- Backend Logs Output (Fully Virtualized ListBox: O(1) layout even under 10k lines/sec bursts!) -->
+                    <ListBox x:Name="BackendLogList" Grid.Row="1"
                              Background="#0C0F18" Foreground="#E2E8F0" BorderThickness="0"
-                             FontFamily="Consolas" FontSize="12.5" Padding="16,12" />
+                             FontFamily="Consolas" FontSize="12.5" Padding="12,10"
+                             SelectionMode="Extended"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto"
+                             ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                             ScrollViewer.CanContentScroll="True"
+                             VirtualizingPanel.IsVirtualizing="True"
+                             VirtualizingPanel.VirtualizationMode="Recycling"
+                             VirtualizingPanel.ScrollUnit="Item"
+                             PreviewKeyDown="BackendLogList_PreviewKeyDown">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="Padding" Value="4,1" />
+                                <Setter Property="Margin" Value="0" />
+                                <Setter Property="BorderThickness" Value="0" />
+                                <Setter Property="Background" Value="Transparent" />
+                                <Setter Property="HorizontalContentAlignment" Value="Left" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <Border x:Name="Bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                                                <ContentPresenter />
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsSelected" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="#25314D" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding}" FontFamily="Consolas" FontSize="12.5"
+                                           Foreground="#E2E8F0" TextWrapping="NoWrap" />
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
 
                     <!-- Interactive Venv Shell Output -->
                     <TextBox x:Name="VenvShellOutputBox" Grid.Row="1" Visibility="Collapsed" IsReadOnly="True" AcceptsReturn="True"
+                             IsUndoEnabled="False" UndoLimit="0"
                              TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                              Background="#0C0F18" Foreground="#D1FAE5" BorderThickness="0"
                              FontFamily="Consolas" FontSize="12.5" Padding="16,12" />

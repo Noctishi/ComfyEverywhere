@@ -235,23 +235,34 @@ public partial class MainWindow : Window
         OnboardingHost.Visibility = Visibility.Collapsed;
         MainShellGrid.Visibility = Visibility.Visible;
         SelectTab(AppTab.Workspace);
-        await BindAllToActiveProfileAsync(forceReload: false);
 
-        var bCfg = _config.Data.Settings.BackendConfig;
-        var port = LocalBackendService.ExtractPortFromArgs(bCfg.LaunchArgs, bCfg.Port);
-        var alive = await _localBackend.ProbePortAsync(port);
-        UpdateRailBackendDot();
-        if (!alive && bCfg.AutoStartOnAppLaunch)
-        {
-            var res = await _localBackend.StartAsync(bCfg);
-            if (res.Ok) ShowBubble("正在后台自动启动本地 ComfyUI 后端...");
-        }
+        // Kick off local backend auto-start probe immediately in parallel (don't wait for WebView2 + LoRA fetch!)
+        var backendBootTask = CheckAndAutoStartBackendAsync();
+        await BindAllToActiveProfileAsync(forceReload: false);
+        await backendBootTask;
 
         // Silent background GitHub OTA check (only when user has AutoCheckUpdates enabled)
         if (_config.Data.Settings.AutoCheckUpdates)
         {
             _ = CheckOtaSilentlyAsync();
         }
+    }
+
+    private async Task CheckAndAutoStartBackendAsync()
+    {
+        try
+        {
+            var bCfg = _config.Data.Settings.BackendConfig;
+            var port = LocalBackendService.ExtractPortFromArgs(bCfg.LaunchArgs, bCfg.Port);
+            var alive = await _localBackend.ProbePortAsync(port);
+            UpdateRailBackendDot();
+            if (!alive && bCfg.AutoStartOnAppLaunch)
+            {
+                var res = await _localBackend.StartAsync(bCfg);
+                if (res.Ok) ShowBubble("正在后台自动启动本地 ComfyUI 后端...");
+            }
+        }
+        catch { }
     }
 
     private async Task CheckOtaSilentlyAsync()
@@ -282,6 +293,7 @@ public partial class MainWindow : Window
         OtaDownloadBtn.Content = string.IsNullOrWhiteSpace(info.DownloadUrl) ? "↗ 前往 GitHub 下载" : "⬇ 立即下载并升级";
         OtaSkipBtn.Visibility = Visibility.Visible;
         OtaLaterBtn.Content = "稍后提醒";
+        _workspaceView.SetOverlayBlockingWebView(true);
         OtaUpdateOverlay.Visibility = Visibility.Visible;
     }
 
@@ -294,6 +306,7 @@ public partial class MainWindow : Window
             ShowBubble($"已跳过版本 v{_pendingOtaUpdate.LatestVersion}，后续版本发布时再提醒");
         }
         OtaUpdateOverlay.Visibility = Visibility.Collapsed;
+        _workspaceView.SetOverlayBlockingWebView(CloseConfirmOverlay.Visibility == Visibility.Visible);
     }
 
     private void OtaLater_Click(object sender, RoutedEventArgs e)
@@ -304,6 +317,7 @@ public partial class MainWindow : Window
             return;
         }
         OtaUpdateOverlay.Visibility = Visibility.Collapsed;
+        _workspaceView.SetOverlayBlockingWebView(CloseConfirmOverlay.Visibility == Visibility.Visible);
     }
 
     private async void OtaDownloadAndInstall_Click(object sender, RoutedEventArgs e)
@@ -313,6 +327,7 @@ public partial class MainWindow : Window
         {
             BrowserLauncherService.OpenUrl(_pendingOtaUpdate.ReleasePageUrl, _config.Data.Settings, this, false);
             OtaUpdateOverlay.Visibility = Visibility.Collapsed;
+            _workspaceView.SetOverlayBlockingWebView(CloseConfirmOverlay.Visibility == Visibility.Visible);
             return;
         }
 
@@ -358,6 +373,7 @@ public partial class MainWindow : Window
         {
             ShowBubble("已取消更新下载");
             OtaUpdateOverlay.Visibility = Visibility.Collapsed;
+            _workspaceView.SetOverlayBlockingWebView(CloseConfirmOverlay.Visibility == Visibility.Visible);
         }
         catch (Exception ex)
         {
@@ -449,12 +465,14 @@ public partial class MainWindow : Window
         CloseConfirmDescText.Text = (_localBackend.IsManagedRunning || _localBackend.IsStarting)
             ? "本地 ComfyUI 后端正在运行，请选择关闭窗口时的处理方式（在系统托盘右键退出将直接停止后端）："
             : "请选择关闭窗口时的处理方式（在系统托盘右键退出将直接停止后端）：";
+        _workspaceView.SetOverlayBlockingWebView(true);
         CloseConfirmOverlay.Visibility = Visibility.Visible;
     }
 
     private void CloseModalCancel_Click(object sender, RoutedEventArgs e)
     {
         CloseConfirmOverlay.Visibility = Visibility.Collapsed;
+        _workspaceView.SetOverlayBlockingWebView(OtaUpdateOverlay.Visibility == Visibility.Visible);
     }
 
     private void CloseModalToTray_Click(object sender, RoutedEventArgs e)
@@ -466,6 +484,7 @@ public partial class MainWindow : Window
             _backendView.LoadFromConfig();
         }
         CloseConfirmOverlay.Visibility = Visibility.Collapsed;
+        _workspaceView.SetOverlayBlockingWebView(OtaUpdateOverlay.Visibility == Visibility.Visible);
         MinimizeToTray();
     }
 
@@ -632,7 +651,7 @@ public partial class MainWindow : Window
     private void ShowBubble(string message)
     {
         if (string.IsNullOrWhiteSpace(message)) return;
-        Dispatcher.Invoke(() =>
+        Dispatcher.BeginInvoke(() =>
         {
             BubbleToastText.Text = message;
             BubbleToast.Visibility = Visibility.Visible;

@@ -15,8 +15,9 @@ namespace ComfyEverywhere.Services;
 public class LocalBackendService
 {
     private readonly object _lock = new();
-    private readonly List<(string Text, bool IsError)> _logBuffer = new();
-    private const int MaxBufferedLines = 3000;
+    private readonly SemaphoreSlim _lifecycleLock = new(1, 1);
+    private readonly Queue<(string Text, bool IsError)> _logBuffer = new();
+    private const int MaxBufferedLines = 1500;
 
     private Process? _process;
     private bool _isStarting;
@@ -80,10 +81,10 @@ public class LocalBackendService
     {
         lock (_lock)
         {
-            _logBuffer.Add((line, isError));
-            if (_logBuffer.Count > MaxBufferedLines)
+            _logBuffer.Enqueue((line, isError));
+            while (_logBuffer.Count > MaxBufferedLines)
             {
-                _logBuffer.RemoveRange(0, _logBuffer.Count - MaxBufferedLines);
+                _logBuffer.Dequeue();
             }
         }
         LogReceived?.Invoke(line, isError);
@@ -130,6 +131,19 @@ public class LocalBackendService
     }
 
     public async Task<(bool Ok, string Message)> StartAsync(BackendLaunchConfig cfg)
+    {
+        await _lifecycleLock.WaitAsync();
+        try
+        {
+            return await StartCoreAsync(cfg);
+        }
+        finally
+        {
+            _lifecycleLock.Release();
+        }
+    }
+
+    private async Task<(bool Ok, string Message)> StartCoreAsync(BackendLaunchConfig cfg)
     {
         if (IsManagedRunning)
             return (true, "ComfyUI 后端已在运行中");
@@ -199,6 +213,7 @@ public class LocalBackendService
             WorkingDirectory = root,
             UseShellExecute = false,
             CreateNoWindow = true,
+            RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             StandardOutputEncoding = Encoding.UTF8,
@@ -277,6 +292,7 @@ public class LocalBackendService
             _isStarting = true;
             _isExternalRunning = false;
             _startedAt = DateTime.Now;
+            try { proc.StandardInput.Close(); } catch { }
             proc.BeginOutputReadLine();
             proc.BeginErrorReadLine();
             StatusChanged?.Invoke();
@@ -334,6 +350,19 @@ public class LocalBackendService
     }
 
     public async Task<(bool Ok, string Message)> StopAsync()
+    {
+        await _lifecycleLock.WaitAsync();
+        try
+        {
+            return await StopCoreAsync();
+        }
+        finally
+        {
+            _lifecycleLock.Release();
+        }
+    }
+
+    private async Task<(bool Ok, string Message)> StopCoreAsync()
     {
         Process? proc;
         lock (_lock)
@@ -535,6 +564,7 @@ public class LocalBackendService
             WorkingDirectory = root,
             UseShellExecute = false,
             CreateNoWindow = true,
+            RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             StandardOutputEncoding = Encoding.UTF8,

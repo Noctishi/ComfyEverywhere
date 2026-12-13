@@ -16,6 +16,9 @@ public partial class WorkspaceView : UserControl
 {
     private ServerProfile? _profile;
     private bool _initialized;
+    private bool _isWorkspaceVisible = true;
+    private bool _overlayBlockingWebView;
+    private bool _pendingReloadWhenVisible;
     private bool _autoSwitchOutputEnabled = true;
     private PerformanceMode _perfMode = PerformanceMode.Balanced;
     private bool _showFpsHud;
@@ -71,7 +74,7 @@ public partial class WorkspaceView : UserControl
             {
                 e.Handled = true;
                 var targetUrl = e.Uri;
-                Dispatcher.Invoke(() => OpenUrlRequested?.Invoke(targetUrl));
+                Dispatcher.BeginInvoke(() => OpenUrlRequested?.Invoke(targetUrl));
             }
         };
 
@@ -98,7 +101,7 @@ public partial class WorkspaceView : UserControl
                 var type = ComfyApiService.GetString(doc.RootElement, "type");
                 if (type == "switch_to_lora")
                 {
-                    Dispatcher.Invoke(() => SwitchToLoraRequested?.Invoke());
+                    Dispatcher.BeginInvoke(() => SwitchToLoraRequested?.Invoke());
                 }
                 else if (type == "ws_task_event")
                 {
@@ -152,13 +155,13 @@ public partial class WorkspaceView : UserControl
         {
             if (e.Uri.StartsWith("http", StringComparison.OrdinalIgnoreCase))
             {
-                Dispatcher.Invoke(() => ErrorOverlay.Visibility = Visibility.Collapsed);
+                Dispatcher.BeginInvoke(() => ErrorOverlay.Visibility = Visibility.Collapsed);
             }
         };
 
         core.NavigationCompleted += (_, e) =>
         {
-            Dispatcher.Invoke(() =>
+            Dispatcher.BeginInvoke(() =>
             {
                 LoadingOverlay.Visibility = Visibility.Collapsed;
                 if (e.IsSuccess)
@@ -176,6 +179,21 @@ public partial class WorkspaceView : UserControl
         };
 
         _initialized = true;
+        UpdateNativeWebViewVisibility();
+    }
+
+    private void UpdateNativeWebViewVisibility()
+    {
+        // Guarantee the native Win32 Chrome_WidgetWin_0 child HWND is hidden (SW_HIDE) whenever
+        // another tab or a top-level modal overlay is open, preventing HWND airspace click interception.
+        var shouldShow = _isWorkspaceVisible && !_overlayBlockingWebView;
+        WebView.Visibility = shouldShow ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    public void SetOverlayBlockingWebView(bool blocked)
+    {
+        _overlayBlockingWebView = blocked;
+        UpdateNativeWebViewVisibility();
     }
 
     private void UpdateResourceFilter()
@@ -277,9 +295,17 @@ public partial class WorkspaceView : UserControl
 
     public async Task SetWorkspaceTabVisibleAsync(bool visible)
     {
+        _isWorkspaceVisible = visible;
+        UpdateNativeWebViewVisibility();
+
         if (!_initialized || WebView.CoreWebView2 == null) return;
         try
         {
+            if (visible && _pendingReloadWhenVisible)
+            {
+                _pendingReloadWhenVisible = false;
+                ReloadWorkspace(forceEvenIfHidden: true);
+            }
             await WebView.CoreWebView2.ExecuteScriptAsync(WebViewScripts.BuildSetTabHiddenScript(!visible));
         }
         catch { }
@@ -296,9 +322,17 @@ public partial class WorkspaceView : UserControl
         catch { }
     }
 
-    public void ReloadWorkspace()
+    public void ReloadWorkspace(bool forceEvenIfHidden = false)
     {
         if (!_initialized || WebView.CoreWebView2 == null) return;
+        if (!forceEvenIfHidden && !_isWorkspaceVisible)
+        {
+            // Defer reloading hidden WebView2 until the user switches back to Workspace:
+            // prevents hidden Chromium/LiteGraph reloads from hijacking focus, HWND airspace, or GPU during backend boot.
+            _pendingReloadWhenVisible = true;
+            return;
+        }
+        _pendingReloadWhenVisible = false;
         ErrorOverlay.Visibility = Visibility.Collapsed;
         if (_profile != null && (WebView.Source == null || !WebView.Source.AbsoluteUri.StartsWith("http", StringComparison.OrdinalIgnoreCase)))
         {

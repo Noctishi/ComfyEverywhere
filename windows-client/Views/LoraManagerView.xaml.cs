@@ -129,7 +129,7 @@ public partial class LoraManagerView : UserControl
     {
         if (_profile == null) return;
         RequestWorkspaceRegistryRefresh?.Invoke();
-        _ = Task.Delay(350).ContinueWith(_ => Dispatcher.Invoke(() => _ = RefreshWorkflowNodesAsync(silent: true)));
+        _ = Task.Delay(350).ContinueWith(_ => Dispatcher.BeginInvoke(() => _ = RefreshWorkflowNodesAsync(silent: true)));
     }
 
     private async Task LoadFoldersAndBaseModelsAsync()
@@ -650,7 +650,7 @@ public partial class LoraManagerView : UserControl
             {
                 e.Handled = true;
                 var targetUrl = e.Uri;
-                Dispatcher.Invoke(() =>
+                Dispatcher.BeginInvoke(() =>
                 {
                     var res = BrowserLauncherService.OpenUrl(
                         targetUrl,
@@ -687,7 +687,7 @@ public partial class LoraManagerView : UserControl
                 if (type == "workflow_action")
                 {
                     var summary = ComfyApiService.GetString(doc.RootElement, "summary") ?? "已发送至工作流";
-                    Dispatcher.Invoke(() =>
+                    Dispatcher.BeginInvoke(() =>
                     {
                         ShowBubbleRequested?.Invoke(summary);
                         if (_config.Data.Settings.AutoSwitchAfterLoraSend)
@@ -696,7 +696,7 @@ public partial class LoraManagerView : UserControl
                 }
                 else if (type == "lora_settings_closed")
                 {
-                    Dispatcher.Invoke(CloseWebOverlay);
+                    Dispatcher.BeginInvoke(CloseWebOverlay);
                 }
             }
             catch { }
