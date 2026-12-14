@@ -1,6 +1,6 @@
 ﻿; ComfyEverywhere Windows Installer Script (Inno Setup 6)
 #ifndef AppVersion
-  #define AppVersion "1.4.0"
+  #define AppVersion "1.5.0"
 #endif
 
 [Setup]
@@ -26,7 +26,7 @@ SolidCompression=yes
 WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-CloseApplications=force
+CloseApplications=yes
 CloseApplicationsFilter=ComfyEverywhere.exe
 RestartApplications=no
 UsePreviousAppDir=yes

@@ -1,5 +1,13 @@
 # Android / Gradle build outputs
 .gradle/
+.kotlin/
+*.keystore
+*.jks
+windows-client/bin/
+windows-client/obj/
+windows-client/release-installer/
+windows-client/release-win-x64/
+__pycache__/
 build/
 app/build/
 captures/

@@ -137,6 +137,7 @@ data class AppSettings(
     val appModeAutoSwitchOutput: Boolean = true,
     val enableNotifications: Boolean = true,
     val preferAppModeOnLoad: Boolean = true,
+    val fastStart: Boolean = true,
     val mobileUiPolish: Boolean = true,
     val workspaceCompactScale: Boolean = true,
     val autoCheckUpdates: Boolean = true,

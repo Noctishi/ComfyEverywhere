@@ -75,6 +75,8 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
+    cacheStatus: String,
+    cacheCommand: (String) -> Unit,
     profiles: List<ServerProfile>,
     activeProfile: ServerProfile?,
     connectionStatus: ConnectionStatus,
@@ -214,6 +216,42 @@ fun SettingsScreen(
                         modifier = Modifier.weight(1f)
                     )
                 }
+            }
+        }
+
+        Surface(
+            color = colors.surfaceCard,
+            border = BorderStroke(1.dp, colors.borderSubtle),
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Speed, contentDescription = null, tint = colors.accentPrimary)
+                    Spacer(Modifier.width(8.dp))
+                    Text("极速启动", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                }
+                SettingToggleRow(
+                    title = "保留工作台与节点缓存",
+                    subtitle = "返回桌面时保留工作台。冷启动会先向服务器核对版本。",
+                    checked = settings.fastStart,
+                    onCheckedChange = { checked -> onUpdateSettings { it.copy(fastStart = checked) } }
+                )
+                HorizontalDivider(color = colors.borderSubtle)
+                Text(if (settings.fastStart) cacheStatus else "已暂停，已有缓存保留在手机上",
+                    style = MaterialTheme.typography.bodyMedium, color = colors.accentPrimary)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = { cacheCommand("sync") }, enabled = settings.fastStart,
+                        modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
+                        Text("同步变更")
+                    }
+                    OutlinedButton(onClick = { cacheCommand("clear") },
+                        modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
+                        Text("清空手机缓存")
+                    }
+                }
+                Text("需在单用户后端安装 FastStart 1.2.0 并通过局域网直连。缓存按服务器保存，LoRA 等选项自动更新。清空仅影响当前服务器的手机副本。",
+                    style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
             }
         }
 

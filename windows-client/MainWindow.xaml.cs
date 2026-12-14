@@ -199,6 +199,8 @@ public partial class MainWindow : Window
             _settingsView.ScrollToGalleryConfig();
         };
 
+        _settingsView.FastStartAction = _workspaceView.FastStartAsync;
+        _settingsView.TrayModeChanged += () => _backendView.LoadFromConfig();
         _settingsView.ShowBubbleRequested += ShowBubble;
         _settingsView.OpenAppLibraryRequested += async () => await OpenAppLibraryAsync();
         _settingsView.ToggleAppModeRequested += async () =>
@@ -434,14 +436,22 @@ public partial class MainWindow : Window
     {
         _trayIcon.UpdateBackendStatus(_localBackend.IsManagedRunning, _localBackend.IsExternalRunning, _localBackend.IsStarting);
         _trayIcon.ShowInTray(_localBackend.IsManagedRunning || _localBackend.IsStarting);
+        _ = _workspaceView.SetWorkspaceTabVisibleAsync(false);
         Hide();
         ShowInTaskbar = false;
     }
 
-    private void RestoreFromTray()
+    internal void RestoreFromTray()
     {
-        ShowInTaskbar = true;
-        Show();
+        if (_allowCloseNow) return;
+        var wasHidden = !IsVisible;
+        if (wasHidden)
+        {
+            ShowInTaskbar = true;
+            Show();
+            _ = _workspaceView.SetWorkspaceTabVisibleAsync(_activeTab == AppTab.Workspace);
+            _ = _workspaceView.FastStartAsync("resume");
+        }
         if (WindowState == WindowState.Minimized)
             WindowState = WindowState.Normal;
         Activate();
@@ -588,7 +598,7 @@ public partial class MainWindow : Window
         _settingsView.Visibility = tab == AppTab.Settings ? Visibility.Visible : Visibility.Collapsed;
 
         // Pause LiteGraph rendering loop when Workspace tab is hidden (0% background GPU drain)
-        _ = _workspaceView.SetWorkspaceTabVisibleAsync(tab == AppTab.Workspace);
+        _ = _workspaceView.SetWorkspaceTabVisibleAsync(IsVisible && tab == AppTab.Workspace);
 
         var activeStyle = (Style)FindResource("RailNavButtonActiveStyle");
         var normalStyle = (Style)FindResource("RailNavButtonStyle");
@@ -715,6 +725,13 @@ public partial class MainWindow : Window
         }
         if (e.Key == Key.F5 && MainShellGrid.Visibility == Visibility.Visible)
         {
+            if (_activeTab == AppTab.Workspace && Keyboard.Modifiers == ModifierKeys.Control)
+            {
+                e.Handled = true;
+                var result = await _workspaceView.FastStartAsync("refresh");
+                ShowBubble(result.Message);
+                return;
+            }
             if (_activeTab == AppTab.Workspace) _workspaceView.ReloadWorkspace();
             else if (_activeTab == AppTab.LoraManager) await _loraView.RefreshCurrentAsync();
             else if (_activeTab == AppTab.Gallery) await _galleryView.RefreshAsync();

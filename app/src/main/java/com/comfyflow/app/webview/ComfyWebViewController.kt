@@ -22,6 +22,10 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.webkit.ScriptHandler
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import com.comfyflow.app.data.BatchQueueResult
 import com.comfyflow.app.data.BridgeActionType
 import com.comfyflow.app.data.LoraBridgeEvent
@@ -88,6 +92,57 @@ class ComfyWebViewController(
     val workspaceWebView: WebView = createConfiguredWebView(isLoraManager = false)
     val loraWebView: WebView = createConfiguredWebView(isLoraManager = true)
 
+    private var fastStart = true
+    private var cacheScript: ScriptHandler? = null
+    private val cacheSource by lazy { context.assets.open("fast-start.js").bufferedReader().use { it.readText() } }
+    private val _cacheStatus = MutableStateFlow("等待工作台加载")
+    val cacheStatus = _cacheStatus.asStateFlow()
+
+    fun setFastStart(enabled: Boolean) {
+        if (fastStart == enabled) return
+        fastStart = enabled
+        currentProfile?.let { installFastStart(it) }
+        cacheCommand(if (enabled) "on" else "off")
+    }
+
+    private fun installFastStart(profile: ServerProfile) {
+        cacheScript?.remove()
+        cacheScript = null
+        val url = profile.baseUrl.toHttpUrlOrNull()
+        if (url == null || url.username.isNotEmpty() || url.password.isNotEmpty() ||
+            url.query != null || url.fragment != null || profile.buildAuthHeaders().isNotEmpty()) {
+            _cacheStatus.value = "当前连接使用原始接口"
+            return
+        }
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            _cacheStatus.value = "请更新 Android System WebView 以启用节点缓存"
+            return
+        }
+        val origin = url.newBuilder().encodedPath("/").build().toString().trimEnd('/')
+        val base = json.encodeToString(url.toString().trimEnd('/'))
+        val id = json.encodeToString(profile.id)
+        _cacheStatus.value = "等待工作台读取节点"
+        cacheScript = runCatching {
+            WebViewCompat.addDocumentStartJavaScript(workspaceWebView,
+                "$cacheSource($id, $base, $fastStart);", setOf(origin))
+        }.getOrElse {
+            _cacheStatus.value = "当前 WebView 无法启用节点缓存"
+            null
+        }
+    }
+
+    fun cacheCommand(action: String) {
+        if (cacheScript == null) return
+        val script = cacheScript
+        workspaceWebView.evaluateJavascript("window.ceMobileCache?.command(${json.encodeToString(action)})") { result ->
+            if (script === cacheScript && result != null && result != "null") {
+                runCatching { json.decodeFromString<String>(result) }.getOrNull()?.let {
+                    _cacheStatus.value = it.take(90)
+                }
+            }
+        }
+    }
+
     fun setMobileUiPolish(enabled: Boolean) {
         mobileUiPolishEnabled = enabled
         injectPolishCss(workspaceWebView, isLora = false)
@@ -148,6 +203,8 @@ class ComfyWebViewController(
 
         val headers = profile.buildAuthHeaders()
         mainHandler.post {
+            if (currentProfile != profile) return@post
+            installFastStart(profile)
             _workspaceState.value = WebPageState(isLoading = true, progress = 10, currentUrl = baseUrl)
             // Lazy-load loraWebView ONLY when user explicitly opens WebView mode or LoRA Settings!
             // Eliminates startup CPU/network contention and speeds up ComfyUI boot significantly.
@@ -616,6 +673,8 @@ class ComfyWebViewController(
         mainHandler.post {
             (workspaceWebView.parent as? ViewGroup)?.removeView(workspaceWebView)
             (loraWebView.parent as? ViewGroup)?.removeView(loraWebView)
+            cacheScript?.remove()
+            cacheScript = null
             workspaceWebView.destroy()
             loraWebView.destroy()
         }

@@ -207,7 +207,7 @@ class MainActivity : ComponentActivity() {
                     AppTab.WORKSPACE -> {
                         if (webController.canGoBackWorkspace()) {
                             webController.goBackWorkspace()
-                        } else {
+                        } else if (!viewModel.settings.value.fastStart || !moveTaskToBack(true)) {
                             finish()
                         }
                     }
@@ -290,6 +290,10 @@ class MainActivity : ComponentActivity() {
                     isAppearanceLightStatusBars = !isDark
                     isAppearanceLightNavigationBars = !isDark
                 }
+            }
+
+            LaunchedEffect(settings.fastStart) {
+                webController.setFastStart(settings.fastStart)
             }
 
             LaunchedEffect(activeProfile) {
@@ -534,7 +538,16 @@ class MainActivity : ComponentActivity() {
 
                             // Merged Settings & Workspace Controls & Server Profiles tab
                             if (activeTab == AppTab.SETTINGS) {
+                                val status by webController.cacheStatus.collectAsState()
+                                LaunchedEffect(activeProfile, settings.fastStart) {
+                                    while (true) {
+                                        webController.cacheCommand("status")
+                                        delay(1500L)
+                                    }
+                                }
                                 SettingsScreen(
+                                    cacheStatus = status,
+                                    cacheCommand = webController::cacheCommand,
                                     profiles = profiles,
                                     activeProfile = activeProfile,
                                     connectionStatus = generationState.connectionStatus,
@@ -799,6 +812,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::webController.isInitialized) webController.cacheCommand("resume")
     }
 
     override fun onDestroy() {

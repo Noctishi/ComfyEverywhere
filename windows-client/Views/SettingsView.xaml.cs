@@ -23,6 +23,8 @@ public partial class SettingsView : UserControl
     private string _activeL2 = "Performance";
 
     public event Action? OpenAppLibraryRequested;
+    public Func<string, System.Threading.Tasks.Task<CacheReport>>? FastStartAction { get; set; }
+    public event Action? TrayModeChanged;
     public event Action? ToggleAppModeRequested;
     public event Action? ReloadWorkspaceRequested;
     public event Action? ToggleFullscreenRequested;
@@ -52,6 +54,8 @@ public partial class SettingsView : UserControl
         try
         {
             var s = _config.Data.Settings;
+            FastStartCheck.IsChecked = s.BackendConfig.ExitBehavior == BackendExitBehavior.MinimizeToTray;
+            if (IsVisible && _activeL2 == "FastStart") _ = CacheActionAsync("status");
             AutoSwitchOutputCheck.IsChecked = s.AppModeAutoSwitchOutput;
             AutoSwitchAfterLoraCheck.IsChecked = s.AutoSwitchAfterLoraSend;
             PreferAppModeCheck.IsChecked = s.PreferAppModeOnLoad;
@@ -199,6 +203,7 @@ public partial class SettingsView : UserControl
             case "Workspace":
                 Level2HeaderTitle.Text = "工作台与性能";
                 AddL2Item("Performance", "\uE945", "节点图性能加速引擎", "百节点防卡顿与帧率调优", s.PerformanceMode.DisplayLabel());
+                AddL2Item("FastStart", "\uE945", "极速启动", "托盘唤回与节点缓存", s.BackendConfig.ExitBehavior == BackendExitBehavior.MinimizeToTray ? "常驻" : "");
                 AddL2Item("WorkspaceControls", "\uE80A", "工作台快捷控制", "应用库、视图切换与全屏", "");
                 break;
 
@@ -348,6 +353,7 @@ public partial class SettingsView : UserControl
     private void ActivateDetailPane(string l2Key)
     {
         PaneWorkspaceControls.Visibility = Visibility.Collapsed;
+        PaneFastStart.Visibility = Visibility.Collapsed;
         PanePerformance.Visibility = Visibility.Collapsed;
         PaneTheme.Visibility = Visibility.Collapsed;
         PaneInteraction.Visibility = Visibility.Collapsed;
@@ -377,6 +383,11 @@ public partial class SettingsView : UserControl
             case "WorkspaceControls":
                 PaneWorkspaceControls.Visibility = Visibility.Visible;
                 SetDetailHeader("工作台与性能", "工作台快捷控制", "快速访问 ComfyUI 应用库、切换应用/节点模式、刷新工作台或进入全屏沉浸视图。");
+                break;
+            case "FastStart":
+                PaneFastStart.Visibility = Visibility.Visible;
+                SetDetailHeader("工作台与性能", "极速启动", "保留当前工作流，再次打开时直接回到上次的位置。");
+                _ = CacheActionAsync("status");
                 break;
             case "Performance":
                 PanePerformance.Visibility = Visibility.Visible;
@@ -703,6 +714,47 @@ public partial class SettingsView : UserControl
         s.PreferAppModeOnLoad = PreferAppModeCheck.IsChecked == true;
         _config.Save();
         AutoSwitchOutputChanged?.Invoke(s.AppModeAutoSwitchOutput);
+    }
+
+    private void FastStart_Click(object sender, RoutedEventArgs e)
+    {
+        if (_suppressEvents) return;
+        var enabled = FastStartCheck.IsChecked == true;
+        _config.Data.Settings.BackendConfig.ExitBehavior = enabled
+            ? BackendExitBehavior.MinimizeToTray : BackendExitBehavior.Ask;
+        _config.Save();
+        TrayModeChanged?.Invoke();
+        RenderLevel2Directory();
+        ShowBubbleRequested?.Invoke(enabled ? "关闭窗口时会保留工作台" : "关闭窗口时将询问退出方式");
+    }
+
+    private async void CacheAction_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string action }) await CacheActionAsync(action);
+    }
+
+    private async System.Threading.Tasks.Task CacheActionAsync(string action)
+    {
+        if (FastStartAction == null || !CacheActions.IsEnabled) return;
+        CacheActions.IsEnabled = false;
+        CacheStatusText.Text = action switch {
+            "resume" => "正在同步变更…",
+            "refresh" => "正在重新读取全部节点…",
+            _ => "正在检查本机插件…"
+        };
+        CacheStatsText.Text = "";
+        try
+        {
+            var report = await FastStartAction(action);
+            CacheStatusText.Text = report.Message;
+            CacheStatsText.Text = report.Details;
+            CacheToggleButton.Content = report.Enabled ? "暂停缓存" : "启用缓存";
+            CacheToggleButton.Tag = report.Enabled ? "disable" : "enable";
+            CacheToggleButton.IsEnabled = report.Available;
+            CacheSyncButton.IsEnabled = report.CanSync;
+            CacheClearButton.IsEnabled = CacheRebuildButton.IsEnabled = report.Available && report.Enabled;
+        }
+        finally { CacheActions.IsEnabled = true; }
     }
 
     private void PerfMode_Click(object sender, RoutedEventArgs e)

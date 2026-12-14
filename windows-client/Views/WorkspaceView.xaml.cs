@@ -29,6 +29,8 @@ public partial class WorkspaceView : UserControl
     private Dictionary<string, string> _cachedHeaders = new();
     private readonly ConcurrentDictionary<string, TaskCompletionSource<(bool Ok, int UpdatedNodes, string Error)>> _pendingQueueCalls = new();
 
+    private readonly ConcurrentDictionary<string, TaskCompletionSource<CacheReport>> _cacheCalls = new();
+
     public record GeneratedImageRef(string Filename, string Subfolder, string Type);
 
     public event Action? SwitchToLoraRequested;
@@ -99,7 +101,13 @@ public partial class WorkspaceView : UserControl
                 if (string.IsNullOrWhiteSpace(raw)) return;
                 using var doc = JsonDocument.Parse(raw);
                 var type = ComfyApiService.GetString(doc.RootElement, "type");
-                if (type == "switch_to_lora")
+                if (type == "ce-faststart")
+                {
+                    var id = ComfyApiService.GetString(doc.RootElement, "id") ?? "";
+                    if (_cacheCalls.TryGetValue(id, out var pending))
+                        pending.TrySetResult(CacheReport.Parse(doc.RootElement));
+                }
+                else if (type == "switch_to_lora")
                 {
                     Dispatcher.BeginInvoke(() => SwitchToLoraRequested?.Invoke());
                 }
@@ -344,6 +352,36 @@ public partial class WorkspaceView : UserControl
         {
             WebView.CoreWebView2.Reload();
         }
+    }
+
+    public async Task<CacheReport> FastStartAsync(string action)
+    {
+        if (!_initialized || WebView.CoreWebView2 == null || WebView.Source is not { IsLoopback: true } source ||
+            !string.Equals(source.GetLeftPart(UriPartial.Authority), _originPrefix, StringComparison.OrdinalIgnoreCase))
+            return new("请先连接本机 ComfyUI。远程服务器仅支持托盘恢复。");
+        var id = Guid.NewGuid().ToString("N");
+        var pending = new TaskCompletionSource<CacheReport>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _cacheCalls[id] = pending;
+        try
+        {
+            var script = $$"""
+                (() => {
+                    if (typeof window.ceFastStart !== 'function') return false;
+                    const reply = result => window.chrome.webview.postMessage(JSON.stringify({
+                        type: "ce-faststart", id: "{{id}}", result
+                    }));
+                    window.ceFastStart({{JsonSerializer.Serialize(action)}})
+                        .then(reply, err => reply({error: String(err)}));
+                    return true;
+                })()
+                """;
+            if (await WebView.CoreWebView2.ExecuteScriptAsync(script).WaitAsync(TimeSpan.FromSeconds(8)) != "true")
+                return new("未连接插件。请确认已安装并重启 ComfyUI，再按 F5 加载工作台。");
+            return await pending.Task.WaitAsync(TimeSpan.FromSeconds(60));
+        }
+        catch (TimeoutException) { return new("等待响应超时，请稍后检查缓存状态。"); }
+        catch (Exception) { return new("工作台暂不可用，请检查本机连接后重试。"); }
+        finally { _cacheCalls.TryRemove(id, out _); }
     }
 
     public async Task ToggleAppModeAsync()

@@ -176,6 +176,33 @@
                                 </Border>
                             </StackPanel>
 
+                            <StackPanel x:Name="PaneFastStart" Visibility="Collapsed">
+                                <Border Style="{StaticResource DetailSubCardStyle}">
+                                    <StackPanel>
+                                        <CheckBox x:Name="FastStartCheck" Style="{StaticResource ToggleSwitchStyle}"
+                                                  Content="关闭到托盘，保留工作台" Click="FastStart_Click" />
+                                        <TextBlock Text="双击程序或点击托盘图标即可唤回。后台保留内存并暂停画布渲染。关闭此项后，退出时恢复询问。"
+                                                   TextWrapping="Wrap" Margin="0,10,0,0" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource DetailSubCardStyle}">
+                                    <StackPanel>
+                                        <TextBlock Text="持久节点缓存" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        <TextBlock x:Name="CacheStatusText" TextWrapping="Wrap" Margin="0,10,0,4" FontSize="13" Foreground="{DynamicResource AccentCyanBrush}" />
+                                        <TextBlock x:Name="CacheStatsText" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        <WrapPanel x:Name="CacheActions" Margin="0,14,0,4">
+                                            <Button x:Name="CacheSyncButton" Content="同步变更" Style="{StaticResource PrimaryButtonStyle}" Tag="resume" Click="CacheAction_Click" Margin="0,0,8,8" Padding="14,9" ToolTip="只更新与变更有关的节点。空缓存请先完整重建。" />
+                                            <Button Content="检查状态" Style="{StaticResource SecondaryButtonStyle}" Tag="status" Click="CacheAction_Click" Margin="0,0,8,8" Padding="14,9" />
+                                            <Button x:Name="CacheRebuildButton" Content="完整重建" Style="{StaticResource SecondaryButtonStyle}" Tag="refresh" Click="CacheAction_Click" Margin="0,0,8,8" Padding="14,9" />
+                                            <Button x:Name="CacheClearButton" Content="清空缓存" Style="{StaticResource SecondaryButtonStyle}" Tag="clear" Click="CacheAction_Click" Margin="0,0,8,8" Padding="14,9" />
+                                            <Button x:Name="CacheToggleButton" Content="暂停缓存" Style="{StaticResource SecondaryButtonStyle}" Tag="disable" Click="CacheAction_Click" Margin="0,0,0,8" Padding="14,9" />
+                                        </WrapPanel>
+                                        <TextBlock Text="缓存不会定时过期，重启后可复用。工作台可见时每 12 秒检查一次变更。LoRA 等模型或输入文件有变化时，只更新相关节点。Ctrl + F5 可完整重建。"
+                                                   TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+
                             <!-- Panel: Graph Performance Turbo Engine -->
                             <StackPanel x:Name="PanePerformance" Visibility="Collapsed">
                                 <Border Style="{StaticResource DetailSubCardStyle}">

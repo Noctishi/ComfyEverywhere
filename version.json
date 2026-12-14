@@ -1,11 +1,13 @@
 {
-  "version": "1.4.0",
-  "tag": "v1.4.0",
-  "name": "ComfyEverywhere v1.4.0",
-  "notes": "• Windows 和 Android 换用白色 C 字与薄荷绿四角星组成的平面图标，重新设计首次连接页。\n• 统一深浅色主题，优化按钮、输入框、选中状态与页面切换动效。\n• Windows 优化后端概览、设置和插件管理布局，窄窗口下工具栏自动换行，批量生图的扫描按钮固定在底部。\n• Android 优化底部导航与服务器表单，小屏下地址快捷项和认证选项可自动换行。",
-  "release_url": "https://github.com/Noctishi/ComfyEverywhere/releases/tag/v1.4.0",
-  "windows_setup_name": "ComfyEverywhere-Setup-v1.4.0-x64.exe",
-  "windows_setup_url": "https://github.com/Noctishi/ComfyEverywhere/releases/download/v1.4.0/ComfyEverywhere-Setup-v1.4.0-x64.exe",
-  "android_apk_name": "ComfyEverywhere-Android-v1.4.0.apk",
-  "android_apk_url": "https://github.com/Noctishi/ComfyEverywhere/releases/download/v1.4.0/ComfyEverywhere-Android-v1.4.0.apk"
+  "version": "1.5.0",
+  "tag": "v1.5.0",
+  "name": "ComfyEverywhere v1.5.0",
+  "notes": "• Android 新增极速启动，可保留工作台，按服务器持久保存节点，自动同步 LoRA 等变更并支持手动清理。\n• Windows 支持关闭到托盘、唤回原工作台、增量同步和完整重建。\n• 节点缓存需安装或升级 FastStart 1.2.0 并重启 ComfyUI。手机缓存适用于局域网直连单用户后端。",
+  "release_url": "https://github.com/Noctishi/ComfyEverywhere/releases/tag/v1.5.0",
+  "windows_setup_name": "ComfyEverywhere-Setup-v1.5.0-x64.exe",
+  "windows_setup_url": "https://github.com/Noctishi/ComfyEverywhere/releases/download/v1.5.0/ComfyEverywhere-Setup-v1.5.0-x64.exe",
+  "android_apk_name": "ComfyEverywhere-Android-v1.5.0.apk",
+  "android_apk_url": "https://github.com/Noctishi/ComfyEverywhere/releases/download/v1.5.0/ComfyEverywhere-Android-v1.5.0.apk",
+  "faststart_plugin_name": "ComfyEverywhere-FastStart-v1.2.0.zip",
+  "faststart_plugin_url": "https://github.com/Noctishi/ComfyEverywhere/releases/download/v1.5.0/ComfyEverywhere-FastStart-v1.2.0.zip"
 }
